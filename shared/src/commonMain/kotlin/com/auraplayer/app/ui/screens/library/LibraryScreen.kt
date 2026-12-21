@@ -66,6 +66,8 @@ import com.auraplayer.app.data.model.Track
 import com.auraplayer.app.data.repository.LibrarySortOrder
 import com.auraplayer.app.platform.rememberPlatformMediaActions
 import com.auraplayer.app.ui.components.TrackListItem
+import com.auraplayer.app.ui.desktop.DesktopLibraryContent
+import com.auraplayer.app.ui.navigation.LocalIsDesktopLayout
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -99,6 +101,21 @@ fun LibraryScreen(
         val msg = state.statusMessage ?: return@LaunchedEffect
         snackbarHostState.showSnackbar(msg)
         viewModel.clearStatusMessage()
+    }
+
+    if (LocalIsDesktopLayout.current) {
+        DesktopLibraryContent(
+            state = state,
+            viewModel = viewModel,
+            activeTrackId = activeTrackId,
+            playbackNotice = playbackNotice,
+            mediaActions = mediaActions,
+            snackbarHostState = snackbarHostState,
+            onPlayTracks = onPlayTracks,
+            onNavigateToPlaylists = onNavigateToPlaylists,
+            modifier = modifier
+        )
+        return
     }
 
     var sortMenuExpanded by remember { mutableStateOf(false) }

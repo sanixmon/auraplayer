@@ -18,6 +18,8 @@ data class PlaybackUiState(
     val durationMs: Long = 0L,
     val shuffleEnabled: Boolean = false,
     val repeatMode: RepeatMode = RepeatMode.OFF,
+    val volume: Float = 1.0f,
+    val isMuted: Boolean = false,
     val isConnected: Boolean = false,
     val playbackNotice: String? = null
 )
@@ -33,5 +35,7 @@ interface PlaybackController {
     fun skipToQueueIndex(index: Int)
     fun toggleShuffle()
     fun cycleRepeatMode()
+    fun setVolume(volume: Float) {}
+    fun toggleMute() {}
     fun release() {}
 }

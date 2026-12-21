@@ -16,10 +16,14 @@ import java.io.File
 import java.net.HttpURLConnection
 import java.net.URI
 import java.net.URL
+import java.nio.file.Files
+import java.util.concurrent.TimeUnit
+import kotlin.system.exitProcess
 
 class DesktopAppUpdateManager(
     private val repositoryOwner: String = AppUpdateManager.DEFAULT_REPO_OWNER,
-    private val repositoryName: String = AppUpdateManager.DEFAULT_REPO_NAME
+    private val repositoryName: String = AppUpdateManager.DEFAULT_REPO_NAME,
+    private val onBeforeSelfRestart: () -> Unit = {}
 ) : AppUpdateManager {
 
     private val json = Json { ignoreUnknownKeys = true }
@@ -163,8 +167,12 @@ class DesktopAppUpdateManager(
                     true
                 }
                 DesktopOs.LINUX -> {
-                    ProcessBuilder("xdg-open", file.parentFile?.absolutePath ?: file.absolutePath).start()
-                    true
+                    if (file.name.endsWith(".tar.gz", ignoreCase = true) && tryLinuxTarballSelfUpdate(file)) {
+                        true
+                    } else {
+                        ProcessBuilder("xdg-open", file.parentFile?.absolutePath ?: file.absolutePath).start()
+                        true
+                    }
                 }
                 DesktopOs.MACOS -> {
                     ProcessBuilder("open", file.absolutePath).start()
@@ -189,7 +197,98 @@ class DesktopAppUpdateManager(
         }.getOrDefault(false)
     }
 
-    private fun selectDesktopAsset(assets: List<GitHubAssetDto>): GitHubAssetDto? {
+    /**
+     * Detects whether this Linux instance is a user-writable portable installation
+     * (e.g. `~/.local/opt/aura-player` or extracted tarball) vs a system `.deb` install.
+     */
+    internal fun detectLinuxInstallRoot(): File? {
+        if (!DesktopPaths.isLinux) return null
+        val appPath = System.getProperty("jpackage.app-path")?.takeIf { it.isNotBlank() }
+        if (appPath != null) {
+            // jpackage app-path is `<root>/bin/AuraPlayer`
+            val root = File(appPath).parentFile?.parentFile
+            if (root != null && root.isDirectory) return root
+        }
+        val userOpt = File(System.getProperty("user.home", "."), ".local/opt/aura-player")
+        if (userOpt.isDirectory && File(userOpt, "bin").isDirectory) {
+            return userOpt
+        }
+        return null
+    }
+
+    internal fun isWritableLinuxTarballInstall(): Boolean {
+        val root = detectLinuxInstallRoot() ?: return false
+        val parent = root.parentFile ?: return false
+        return Files.isWritable(root.toPath()) && Files.isWritable(parent.toPath())
+    }
+
+    private fun isDebianLikeSystem(): Boolean {
+        if (File("/usr/bin/dpkg").canExecute() || File("/bin/dpkg").canExecute()) {
+            val osRelease = runCatching { File("/etc/os-release").readText() }.getOrDefault("")
+            return osRelease.contains("debian", ignoreCase = true) ||
+                osRelease.contains("ubuntu", ignoreCase = true) ||
+                osRelease.contains("mint", ignoreCase = true) ||
+                osRelease.contains("pop", ignoreCase = true)
+        }
+        return false
+    }
+
+    private fun tryLinuxTarballSelfUpdate(tarball: File): Boolean {
+        val installRoot = detectLinuxInstallRoot() ?: return false
+        if (!isWritableLinuxTarballInstall()) return false
+
+        val stageDir = Files.createTempDirectory("aura-self-update-").toFile()
+        val extractProc = ProcessBuilder("tar", "-xzf", tarball.absolutePath, "-C", stageDir.absolutePath)
+            .redirectErrorStream(true)
+            .start()
+        if (!extractProc.waitFor(60, TimeUnit.SECONDS) || extractProc.exitValue() != 0) {
+            stageDir.deleteRecursively()
+            return false
+        }
+
+        val extractedRoot = stageDir.listFiles()?.firstOrNull { it.isDirectory }
+        val newBinary = extractedRoot?.let { File(it, "bin").listFiles()?.firstOrNull { f -> f.isFile && f.canExecute() } }
+        if (extractedRoot == null || newBinary == null) {
+            stageDir.deleteRecursively()
+            return false
+        }
+
+        val targetAbs = installRoot.absolutePath
+        val backupAbs = "${targetAbs}.prev"
+        val stagedAbs = extractedRoot.absolutePath
+        val stageParentAbs = stageDir.absolutePath
+        val binName = newBinary.name
+        val userBinLink = File(System.getProperty("user.home", "."), ".local/bin/aura-player").absolutePath
+
+        val script = """
+            sleep 0.7
+            rm -rf ${shellQuote(backupAbs)}
+            if mv ${shellQuote(targetAbs)} ${shellQuote(backupAbs)} && mv ${shellQuote(stagedAbs)} ${shellQuote(targetAbs)}; then
+                rm -rf ${shellQuote(backupAbs)} ${shellQuote(stageParentAbs)}
+                ln -sfn ${shellQuote("$targetAbs/bin/$binName")} ${shellQuote(userBinLink)} 2>/dev/null || true
+                nohup ${shellQuote("$targetAbs/bin/$binName")} >/dev/null 2>&1 &
+            else
+                [ -d ${shellQuote(backupAbs)} ] && [ ! -d ${shellQuote(targetAbs)} ] && mv ${shellQuote(backupAbs)} ${shellQuote(targetAbs)}
+                rm -rf ${shellQuote(stageParentAbs)}
+            fi
+        """.trimIndent()
+
+        ProcessBuilder("/bin/sh", "-c", script)
+            .redirectError(ProcessBuilder.Redirect.DISCARD)
+            .redirectOutput(ProcessBuilder.Redirect.DISCARD)
+            .start()
+
+        onBeforeSelfRestart()
+        Thread {
+            Thread.sleep(150L)
+            exitProcess(0)
+        }.start()
+        return true
+    }
+
+    private fun shellQuote(value: String): String = "'" + value.replace("'", "'\\''") + "'"
+
+    internal fun selectDesktopAsset(assets: List<GitHubAssetDto>): GitHubAssetDto? {
         return when (DesktopPaths.currentOs) {
             DesktopOs.WINDOWS -> {
                 assets.firstOrNull { it.name.endsWith(".msi", ignoreCase = true) }
@@ -200,12 +299,21 @@ class DesktopAppUpdateManager(
                     }
             }
             DesktopOs.LINUX -> {
-                assets.firstOrNull { it.name.endsWith(".deb", ignoreCase = true) }
-                    ?: assets.firstOrNull { it.name.endsWith(".AppImage", ignoreCase = true) }
-                    ?: assets.firstOrNull {
+                val preferTarball = isWritableLinuxTarballInstall() || !isDebianLikeSystem()
+                if (preferTarball) {
+                    assets.firstOrNull {
                         it.name.endsWith(".tar.gz", ignoreCase = true) &&
                             it.name.contains("linux", ignoreCase = true)
-                    }
+                    } ?: assets.firstOrNull { it.name.endsWith(".AppImage", ignoreCase = true) }
+                        ?: assets.firstOrNull { it.name.endsWith(".deb", ignoreCase = true) }
+                } else {
+                    assets.firstOrNull { it.name.endsWith(".deb", ignoreCase = true) }
+                        ?: assets.firstOrNull {
+                            it.name.endsWith(".tar.gz", ignoreCase = true) &&
+                                it.name.contains("linux", ignoreCase = true)
+                        }
+                        ?: assets.firstOrNull { it.name.endsWith(".AppImage", ignoreCase = true) }
+                }
             }
             DesktopOs.MACOS -> {
                 assets.firstOrNull { it.name.endsWith(".dmg", ignoreCase = true) }

@@ -47,7 +47,7 @@ fun main() {
 
     application {
         val windowState = rememberWindowState(
-            size = DpSize(1240.dp, 820.dp),
+            size = DpSize(1360.dp, 860.dp),
             position = WindowPosition(Alignment.Center)
         )
         var previousPlacement by remember { mutableStateOf(WindowPlacement.Floating) }

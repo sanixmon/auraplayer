@@ -151,12 +151,12 @@ private fun normalizeForDarkSurface(argb: Int): Color {
     val hsl = FloatArray(3)
     PlatformColorMath.argbToHsl(argb, hsl)
     if (hsl[1] < 0.12f) {
-        hsl[0] = 204f
-        hsl[1] = 0.24f
+        hsl[0] = 210f
+        hsl[1] = 0.14f
         hsl[2] = 0.72f
     } else {
-        hsl[1] = hsl[1].coerceIn(0.48f, 0.92f)
-        hsl[2] = hsl[2].coerceIn(0.56f, 0.74f)
+        hsl[1] = hsl[1].coerceIn(0.40f, 0.74f)
+        hsl[2] = hsl[2].coerceIn(0.56f, 0.70f)
     }
     return Color(PlatformColorMath.hslToArgb(hsl[0], hsl[1], hsl[2]))
 }
@@ -164,9 +164,9 @@ private fun normalizeForDarkSurface(argb: Int): Color {
 private fun deriveSecondaryFromColor(primary: Color): Color {
     val hsl = FloatArray(3)
     PlatformColorMath.argbToHsl(PlatformColorMath.colorToArgbInt(primary), hsl)
-    hsl[0] = (hsl[0] + 48f) % 360f
-    hsl[1] = hsl[1].coerceIn(0.42f, 0.88f)
-    hsl[2] = hsl[2].coerceIn(0.58f, 0.74f)
+    hsl[0] = (hsl[0] + 34f) % 360f
+    hsl[1] = hsl[1].coerceIn(0.32f, 0.68f)
+    hsl[2] = hsl[2].coerceIn(0.54f, 0.68f)
     return Color(PlatformColorMath.hslToArgb(hsl[0], hsl[1], hsl[2]))
 }
 

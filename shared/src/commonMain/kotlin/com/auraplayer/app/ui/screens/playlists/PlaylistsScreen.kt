@@ -44,6 +44,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.auraplayer.app.data.model.Playlist
+import com.auraplayer.app.ui.desktop.DesktopPlaylistsContent
+import com.auraplayer.app.ui.navigation.LocalIsDesktopLayout
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -57,6 +59,16 @@ fun PlaylistsScreen(
     var editingPlaylist by remember { mutableStateOf<Playlist?>(null) }
     var playlistPendingDelete by remember { mutableStateOf<Playlist?>(null) }
 
+    if (LocalIsDesktopLayout.current) {
+        DesktopPlaylistsContent(
+            playlists = state.playlists,
+            onOpenPlaylist = onOpenPlaylist,
+            onCreateClick = { showCreateDialog = true },
+            onEditClick = { editingPlaylist = it },
+            onDeleteClick = { playlistPendingDelete = it },
+            modifier = modifier
+        )
+    } else {
     Scaffold(
         modifier = modifier,
         topBar = {
@@ -168,6 +180,7 @@ fun PlaylistsScreen(
                 }
             }
         }
+    }
     }
 
     if (showCreateDialog) {

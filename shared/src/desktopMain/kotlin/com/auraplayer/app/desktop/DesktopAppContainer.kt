@@ -52,7 +52,7 @@ class DesktopAppContainer : AuraAppContainer {
     }
 
     override val appUpdateManager: AppUpdateManager by lazy {
-        DesktopAppUpdateManager()
+        DesktopAppUpdateManager(onBeforeSelfRestart = ::close)
     }
 
     fun close() {

@@ -55,6 +55,8 @@ import com.auraplayer.app.data.model.PlaylistEntry
 import com.auraplayer.app.data.model.Track
 import com.auraplayer.app.platform.rememberPlatformMediaActions
 import com.auraplayer.app.ui.components.TrackListItem
+import com.auraplayer.app.ui.desktop.DesktopPlaylistDetailContent
+import com.auraplayer.app.ui.navigation.LocalIsDesktopLayout
 import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -89,6 +91,20 @@ fun PlaylistDetailScreen(
         val msg = state.statusMessage ?: return@LaunchedEffect
         snackbarHostState.showSnackbar(msg)
         viewModel.clearStatusMessage()
+    }
+
+    if (LocalIsDesktopLayout.current) {
+        DesktopPlaylistDetailContent(
+            state = state,
+            viewModel = viewModel,
+            activeTrackId = activeTrackId,
+            mediaActions = mediaActions,
+            snackbarHostState = snackbarHostState,
+            onBack = onBack,
+            onPlayTracks = onPlayTracks,
+            modifier = modifier
+        )
+        return
     }
 
     Scaffold(

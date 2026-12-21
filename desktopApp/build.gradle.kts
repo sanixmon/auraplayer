@@ -53,7 +53,7 @@ compose.desktop {
             )
 
             packageName = "AuraPlayer"
-            packageVersion = "1.5.1"
+            packageVersion = "1.6.0"
             description = "Offline local music player with real-time PCM sound visualizer"
             vendor = "Aura Player"
 

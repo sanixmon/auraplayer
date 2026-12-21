@@ -23,12 +23,15 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.material3.VerticalDivider
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -121,6 +124,7 @@ import com.auraplayer.app.ui.components.toPalette
 import com.auraplayer.app.platform.PlatformBackHandler
 import com.auraplayer.app.platform.formatFixedDecimal
 import com.auraplayer.app.platform.getPlatformAppInfo
+import com.auraplayer.app.ui.navigation.LocalIsDesktopLayout
 import com.auraplayer.app.ui.theme.AccentColors
 import com.auraplayer.app.ui.theme.LocalAlbumAccentColors
 import kotlin.math.roundToInt
@@ -159,11 +163,214 @@ fun SettingsScreen(
     var showResetAllDialog by remember { mutableStateOf(false) }
 
     val dynamicAccent = LocalAlbumAccentColors.current
+    val isDesktopLayout = LocalIsDesktopLayout.current
 
-    PlatformBackHandler(enabled = activeCategory != null) {
+    PlatformBackHandler(enabled = !isDesktopLayout && activeCategory != null) {
         activeCategory = null
     }
 
+    if (isDesktopLayout) {
+        val selectedDesktopCategory = activeCategory ?: SettingsCategory.THEME_AND_COVER
+        Row(
+            modifier = modifier
+                .fillMaxSize()
+                .background(MaterialTheme.colorScheme.background)
+        ) {
+            // Left Desktop Settings Category Column
+            Column(
+                modifier = Modifier
+                    .width(232.dp)
+                    .fillMaxHeight()
+                    .background(MaterialTheme.colorScheme.surface)
+                    .padding(horizontal = 14.dp, vertical = 20.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                Text(
+                    text = "Settings",
+                    style = MaterialTheme.typography.headlineSmall,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                )
+                Spacer(Modifier.height(8.dp))
+                SettingsCategory.entries.forEach { cat ->
+                    val selected = selectedDesktopCategory == cat
+                    Surface(
+                        onClick = { activeCategory = cat },
+                        shape = RoundedCornerShape(10.dp),
+                        color = if (selected) MaterialTheme.colorScheme.surfaceContainerHighest else Color.Transparent,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Icon(
+                                imageVector = cat.icon,
+                                contentDescription = null,
+                                tint = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Text(
+                                text = cat.title,
+                                style = MaterialTheme.typography.bodyMedium.copy(
+                                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium
+                                ),
+                                color = if (selected) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+                }
+
+                Spacer(Modifier.weight(1f))
+
+                if (selectedDesktopCategory != SettingsCategory.UPDATES_AND_CHANGELOG) {
+                    TextButton(
+                        onClick = {
+                            when (selectedDesktopCategory) {
+                                SettingsCategory.THEME_AND_COVER -> viewModel.resetThemeAndCover()
+                                SettingsCategory.VISUALIZER_STYLE -> viewModel.resetVisualizerStyle()
+                                SettingsCategory.BEAT_AND_AUDIO -> viewModel.resetBeatAndAudio()
+                                SettingsCategory.MOTION_AND_EFFECTS -> viewModel.resetMotionAndEffects()
+                                SettingsCategory.UPDATES_AND_CHANGELOG -> Unit
+                            }
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text("Reset section")
+                    }
+                }
+                TextButton(
+                    onClick = { showResetAllDialog = true },
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text("Reset all settings")
+                }
+                Spacer(Modifier.height(88.dp))
+            }
+
+            VerticalDivider(
+                modifier = Modifier.width(1.dp).fillMaxHeight(),
+                color = MaterialTheme.colorScheme.outlineVariant
+            )
+
+            // Center Scrollable Inspector
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxHeight()
+                    .verticalScroll(rememberScrollState())
+                    .padding(start = 28.dp, end = 24.dp, top = 22.dp, bottom = 112.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp)
+            ) {
+                Text(
+                    text = selectedDesktopCategory.title,
+                    style = MaterialTheme.typography.headlineLarge,
+                    color = MaterialTheme.colorScheme.onBackground
+                )
+
+                when (selectedDesktopCategory) {
+                    SettingsCategory.THEME_AND_COVER -> ThemeAndCoverSection(
+                        config = config,
+                        onSelectDynamicAccent = { viewModel.setAccentMode(AppAccentMode.DYNAMIC_ALBUM) },
+                        onSelectAccentPreset = viewModel::setAccentPreset,
+                        onOpenAppColorPicker = { activeColorPicker = ColorPickerTarget.APP_COLOR },
+                        onSelectCoverArtStyle = viewModel::setCoverArtStyle,
+                        onSelectBackgroundMode = viewModel::setBackgroundMode,
+                        onToggleVignette = { viewModel.setVignetteEnabled(!config.vignetteEnabled) }
+                    )
+
+                    SettingsCategory.VISUALIZER_STYLE -> VisualizerStyleSection(
+                        config = config,
+                        dynamicAccent = dynamicAccent,
+                        onApplyScenePreset = viewModel::applyScenePreset,
+                        onSelectStyle = viewModel::setStyle,
+                        onSelectParticleOverlay = viewModel::setParticleOverlay,
+                        onSelectEmberDirection = viewModel::setEmberDirection,
+                        onSelectFillMode = viewModel::setFillMode,
+                        onSelectColorScheme = { scheme ->
+                            if (scheme == VisualizerColorScheme.CUSTOM) {
+                                activeColorPicker = ColorPickerTarget.VISUALIZER_COLOR
+                            } else {
+                                viewModel.setColorScheme(scheme)
+                            }
+                        },
+                        onSelectDensity = viewModel::setDensity
+                    )
+
+                    SettingsCategory.BEAT_AND_AUDIO -> BeatAndAudioTuningSection(
+                        config = config,
+                        onApplyPreset = viewModel::applyTuningPreset,
+                        onBeatPunchChange = viewModel::setBeatPunch,
+                        onBeatSensitivityChange = viewModel::setBeatSensitivity,
+                        onBassBoostChange = viewModel::setBassBoost,
+                        onSensitivityChange = viewModel::setSensitivity,
+                        onSmoothingChange = viewModel::setSmoothing,
+                        onFreqRangeChange = viewModel::setFreqRange,
+                        onSyncOffsetChange = viewModel::setSyncOffsetMs
+                    )
+
+                    SettingsCategory.MOTION_AND_EFFECTS -> MotionAndEffectsSection(
+                        config = config,
+                        onSpeedChange = viewModel::setRotationSpeed,
+                        onSpreadChange = viewModel::setSpreadScale,
+                        onThicknessChange = viewModel::setStrokeThickness,
+                        onCameraShakeChange = viewModel::setCameraShakeIntensity,
+                        onRgbSplitChange = viewModel::setRgbSplitIntensity,
+                        onToggleGlow = { viewModel.setGlowEnabled(!config.glowEnabled) },
+                        onToggleAdditiveBlend = { viewModel.setAdditiveBlendEnabled(!config.additiveBlendEnabled) },
+                        onToggleParticles = { viewModel.setParticlesEnabled(!config.particlesEnabled) },
+                        onTogglePeakCaps = { viewModel.setPeakCapsEnabled(!config.peakCapsEnabled) },
+                        onToggleMirror = { viewModel.setMirrorEnabled(!config.mirrorEnabled) },
+                        onToggleSharpBars = { viewModel.setSharpBarsEnabled(!config.sharpBarsEnabled) }
+                    )
+
+                    SettingsCategory.UPDATES_AND_CHANGELOG -> UpdatesAndChangelogSection(
+                        updateState = updateState,
+                        bundledChangelog = bundledChangelog,
+                        onCheckForUpdates = viewModel::checkForUpdates,
+                        onDownloadUpdate = viewModel::downloadUpdate,
+                        onInstallUpdate = { downloadedPath -> viewModel.launchInstall(downloadedPath) },
+                        onOpenReleasePage = { url -> viewModel.openReleasePage(url) },
+                        canInstallDirectly = viewModel::canInstallDirectly
+                    )
+                }
+            }
+
+            // Right Persistent Live Preview Stage on Desktop
+            if (selectedDesktopCategory != SettingsCategory.UPDATES_AND_CHANGELOG) {
+                VerticalDivider(
+                    modifier = Modifier.width(1.dp).fillMaxHeight(),
+                    color = MaterialTheme.colorScheme.outlineVariant
+                )
+                Column(
+                    modifier = Modifier
+                        .width(340.dp)
+                        .fillMaxHeight()
+                        .background(MaterialTheme.colorScheme.surface)
+                        .padding(top = 20.dp, bottom = 112.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Text(
+                        text = "LIVE PREVIEW",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(horizontal = 18.dp)
+                    )
+                    StickyLivePreviewStage(
+                        frame = frame,
+                        config = config,
+                        currentTrack = currentTrack,
+                        isPlaying = isPlaying,
+                        visualizerBus = viewModel.visualizerBus,
+                        showBeatBadge = selectedDesktopCategory == SettingsCategory.BEAT_AND_AUDIO
+                    )
+                }
+            }
+        }
+    } else {
     Scaffold(
         modifier = modifier,
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
@@ -341,6 +548,7 @@ fun SettingsScreen(
                 }
             }
         }
+    }
     }
 
     if (showResetAllDialog) {
@@ -1346,7 +1554,7 @@ private fun UpdatesAndChangelogSection(
                     Spacer(Modifier.size(8.dp))
                     Text(
                         when {
-                            appInfo.isDesktop -> "Open Installer / Folder"
+                            appInfo.isDesktop -> "Install & Restart v${updateState.info.versionName}"
                             canInstall -> "Install v${updateState.info.versionName}"
                             else -> "Allow App Installs"
                         }

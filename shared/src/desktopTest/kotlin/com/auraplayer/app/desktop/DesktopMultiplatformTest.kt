@@ -186,6 +186,26 @@ class DesktopMultiplatformTest {
         assertNotNull(accent)
     }
 
+    @Test
+    fun `DesktopPlaybackController updates volume and mute state cleanly`() {
+        val bus = VisualizerBus()
+        val controller = DesktopPlaybackController(bus)
+        try {
+            controller.setVolume(0.45f)
+            assertEquals(0.45f, controller.state.value.volume, 0.001f)
+            assertFalse(controller.state.value.isMuted)
+
+            controller.toggleMute()
+            assertTrue(controller.state.value.isMuted)
+
+            controller.setVolume(0.8f)
+            assertFalse(controller.state.value.isMuted)
+            assertEquals(0.8f, controller.state.value.volume, 0.001f)
+        } finally {
+            controller.release()
+        }
+    }
+
     private fun createMinimalSilentWav(durationFrames: Int): ByteArray {
         val dataSize = durationFrames * 2
         val totalSize = 36 + dataSize

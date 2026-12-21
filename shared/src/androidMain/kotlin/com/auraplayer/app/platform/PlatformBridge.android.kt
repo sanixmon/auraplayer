@@ -43,10 +43,10 @@ object AndroidPlatformContextHolder {
     var appContext: Context? = null
 
     @Volatile
-    var versionName: String = "1.5.1"
+    var versionName: String = "1.6.0"
 
     @Volatile
-    var versionCode: Int = 5
+    var versionCode: Int = 6
 }
 
 actual fun elapsedRealtimeMs(): Long = SystemClock.elapsedRealtime()

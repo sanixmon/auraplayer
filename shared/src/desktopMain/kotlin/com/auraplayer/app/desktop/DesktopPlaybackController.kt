@@ -79,6 +79,12 @@ class DesktopPlaybackController(
     @Volatile
     private var activeThread: Thread? = null
 
+    @Volatile
+    private var outputGain: Float = 1.0f
+
+    @Volatile
+    private var muted: Boolean = false
+
     private var shuffledOrder: List<Int> = emptyList()
 
     override fun playTracks(tracks: List<Track>, startIndex: Int) {
@@ -194,6 +200,20 @@ class DesktopPlaybackController(
         }
     }
 
+    override fun setVolume(volume: Float) {
+        val clamped = volume.coerceIn(0f, 1f)
+        outputGain = clamped
+        if (clamped > 0f && muted) {
+            muted = false
+        }
+        _state.update { it.copy(volume = clamped, isMuted = muted || clamped <= 0.001f) }
+    }
+
+    override fun toggleMute() {
+        muted = !muted
+        _state.update { it.copy(isMuted = muted) }
+    }
+
     override fun release() {
         if (!released.compareAndSet(false, true)) return
         stopCurrentPipeline()
@@ -305,6 +325,11 @@ class DesktopPlaybackController(
                     val nowElapsed = elapsedRealtimeMs()
                     tapPcm16Stereo(buffer, alignedBytes, nowElapsed)
 
+                    val effectiveGain = if (muted) 0f else outputGain * outputGain
+                    if (effectiveGain < 0.999f) {
+                        applyPcm16GainInPlace(buffer, alignedBytes, effectiveGain)
+                    }
+
                     var written = 0
                     while (written < alignedBytes && sessionGen.get() == gen && !released.get()) {
                         if (paused.get()) {
@@ -359,6 +384,23 @@ class DesktopPlaybackController(
                 runCatching { proc.destroyForcibly() }
                 if (activeProcess === proc) activeProcess = null
             }
+        }
+    }
+
+    private fun applyPcm16GainInPlace(pcm: ByteArray, lengthBytes: Int, gain: Float) {
+        if (gain <= 0.0001f) {
+            pcm.fill(0, 0, lengthBytes)
+            return
+        }
+        var i = 0
+        while (i + 1 < lengthBytes) {
+            val lo = pcm[i].toInt() and 0xFF
+            val hi = pcm[i + 1].toInt()
+            val sample = ((hi shl 8) or lo).toShort().toInt()
+            val scaled = (sample * gain).toInt().coerceIn(Short.MIN_VALUE.toInt(), Short.MAX_VALUE.toInt())
+            pcm[i] = (scaled and 0xFF).toByte()
+            pcm[i + 1] = ((scaled ushr 8) and 0xFF).toByte()
+            i += 2
         }
     }
 

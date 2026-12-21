@@ -62,6 +62,10 @@ class NowPlayingViewModel(
         viewModelScope.launch { visualizerPreferences.updateVisualMode(next) }
     }
 
+    fun selectVisualMode(mode: NowPlayingVisualMode) {
+        viewModelScope.launch { visualizerPreferences.updateVisualMode(mode) }
+    }
+
     fun selectVisualizerStyle(style: VisualizerStyle) {
         viewModelScope.launch { visualizerPreferences.updateStyle(style) }
     }

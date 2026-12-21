@@ -16,11 +16,11 @@ import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.unit.dp
 
 val AuraShapes = Shapes(
-    extraSmall = RoundedCornerShape(8.dp),
-    small = RoundedCornerShape(14.dp),
-    medium = RoundedCornerShape(22.dp),
-    large = RoundedCornerShape(28.dp),
-    extraLarge = RoundedCornerShape(34.dp)
+    extraSmall = RoundedCornerShape(6.dp),
+    small = RoundedCornerShape(10.dp),
+    medium = RoundedCornerShape(16.dp),
+    large = RoundedCornerShape(22.dp),
+    extraLarge = RoundedCornerShape(28.dp)
 )
 
 @Composable
@@ -44,17 +44,17 @@ fun AuraPlayerTheme(
         label = "accent_secondary"
     )
 
-    val onPrimaryColor = if (animatedPrimary.luminance() > 0.45f) AuraObsidian else Color.White
+    val onPrimaryColor = if (animatedPrimary.luminance() > 0.45f) Color(0xFF121214) else Color.White
 
     val colorScheme = if (darkTheme) {
         darkColorScheme(
             primary = animatedPrimary,
             onPrimary = onPrimaryColor,
-            primaryContainer = animatedPrimary.copy(alpha = 0.22f),
+            primaryContainer = animatedPrimary.copy(alpha = 0.16f),
             onPrimaryContainer = animatedPrimary,
             secondary = animatedSecondary,
             onSecondary = AuraOnDark,
-            secondaryContainer = animatedSecondary.copy(alpha = 0.20f),
+            secondaryContainer = animatedSecondary.copy(alpha = 0.14f),
             onSecondaryContainer = AuraOnDark,
             tertiary = AuraAmber,
             background = AuraObsidian,
@@ -63,22 +63,23 @@ fun AuraPlayerTheme(
             onSurface = AuraOnDark,
             surfaceVariant = AuraSlateContainer,
             onSurfaceVariant = AuraOnDarkMuted,
-            surfaceContainerLowest = Color(0xFF05070D),
-            surfaceContainerLow = Color(0xFF0C101B),
-            surfaceContainer = AuraSlateDark,
-            surfaceContainerHigh = AuraSlateContainer,
-            surfaceContainerHighest = AuraSlateHigh,
-            outline = AuraOutlineDark
+            surfaceContainerLowest = Color(0xFF0A0A0B),
+            surfaceContainerLow = Color(0xFF141416),
+            surfaceContainer = Color(0xFF18181B),
+            surfaceContainerHigh = Color(0xFF1F1F23),
+            surfaceContainerHighest = Color(0xFF27272C),
+            outline = AuraOutlineDark,
+            outlineVariant = Color(0xFF232328)
         )
     } else {
         lightColorScheme(
             primary = animatedPrimary,
             onPrimary = onPrimaryColor,
-            primaryContainer = animatedPrimary.copy(alpha = 0.16f),
+            primaryContainer = animatedPrimary.copy(alpha = 0.12f),
             onPrimaryContainer = animatedPrimary,
             secondary = animatedSecondary,
             onSecondary = AuraLightSurface,
-            secondaryContainer = animatedSecondary.copy(alpha = 0.14f),
+            secondaryContainer = animatedSecondary.copy(alpha = 0.10f),
             onSecondaryContainer = AuraOnLight,
             tertiary = AuraTertiaryLight,
             background = AuraLightBackground,
@@ -88,10 +89,12 @@ fun AuraPlayerTheme(
             surfaceVariant = AuraLightContainer,
             onSurfaceVariant = AuraOnLightMuted,
             surfaceContainerLowest = Color.White,
-            surfaceContainerLow = Color(0xFFF3F6FA),
+            surfaceContainerLow = Color(0xFFFAFAFC),
             surfaceContainer = AuraLightContainer,
-            surfaceContainerHigh = Color(0xFFE4EAF2),
-            surfaceContainerHighest = Color(0xFFD9E1EC)
+            surfaceContainerHigh = Color(0xFFE5E7EC),
+            surfaceContainerHighest = Color(0xFFDADCE2),
+            outline = Color(0xFFD4D6DD),
+            outlineVariant = Color(0xFFE6E8EE)
         )
     }
 

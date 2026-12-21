@@ -2,6 +2,22 @@
 
 All notable changes to **Aura Player** are documented in this file.
 
+## [1.6.0] - 2026-12-22
+
+### Added
+- **Dedicated Large-Screen Desktop Studio UI** for Windows & Linux:
+  - Full-width floating Liquid Glass **Desktop Playback Dock** with 3-zone transport, precision horizontal scrubber, and real software PCM **Volume / Mute** control.
+  - Collapsible right-hand **Stage & Up Next Queue** inspector panel with live 60 FPS PCM Visualizer, track technical metadata, inline Stage Mode switcher, and Scene Presets.
+  - Multi-column **Desktop Library Table** (`#`, `TITLE`, `ALBUM`, `FORMAT`, `TIME`) with compact top filter bar, inline Play/Shuffle/Folder toolbar, and hover `+ Playlist` menu (replacing mobile bottom sheets and long-press flows).
+  - Desktop **Playlists Grid** and **Playlist Detail** multi-column table with inline reorder controls and searchable song picker dialog.
+  - 3-column **Desktop Settings Workspace** with left category navigation, center controls, and persistent right Live Visualizer Preview.
+  - Quick scrollable **Playlists** links directly inside the macOS Tahoe floating Liquid Glass sidebar.
+- **1-Click Linux Self-Update & Restart** in `DesktopAppUpdateManager`: automatically selects `.tar.gz` on user-writable Linux installs & non-Debian distros (Arch, Fedora, etc.) and safely swaps & relaunches the updated binary in place.
+
+### Changed
+- Replaced navy/neon defaults with a neutral studio charcoal dark palette (`#0E0E10`–`#27272C`), restrained album accent saturation, and tightened editorial typography with tabular numerals.
+- Fixed GitHub Actions Desktop release upload race condition so `.sha256` checksums always match published archives.
+
 ## [1.5.1] - 2026-12-22
 
 ### Fixed
