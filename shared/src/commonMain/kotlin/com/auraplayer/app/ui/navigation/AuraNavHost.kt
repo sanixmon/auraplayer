@@ -200,14 +200,15 @@ fun AuraAppRoot(
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background)
     ) {
+        val windowWidth = maxWidth
         val widthClass = widthClassOverride ?: when {
-            maxWidth >= 900.dp -> AuraWindowWidthClass.Expanded
-            maxWidth >= 600.dp -> AuraWindowWidthClass.Medium
+            windowWidth >= 900.dp -> AuraWindowWidthClass.Expanded
+            windowWidth >= 600.dp -> AuraWindowWidthClass.Medium
             else -> AuraWindowWidthClass.Compact
         }
         val isDesktopShell = widthClass == AuraWindowWidthClass.Expanded
         val useFloatingSidebar = widthClass != AuraWindowWidthClass.Compact
-        val useWideSidebar = maxWidth >= 1020.dp
+        val useWideSidebar = windowWidth >= 1020.dp
         val isOnSettings = backStackEntry?.destination?.hasRoute(AuraRoute.Settings::class) == true
 
         PlatformBackHandler(enabled = (isDesktopShell && isDesktopCinemaOpen) || (!isDesktopShell && expandProgress > 0.1f)) {
@@ -256,7 +257,7 @@ fun AuraAppRoot(
                         }
 
                         // Collapsible Right Stage & Queue Panel (hidden on Settings since Settings has its own live preview)
-                        val showRightStage = isDesktopStagePanelOpen && !isOnSettings && maxWidth >= 1120.dp
+                        val showRightStage = isDesktopStagePanelOpen && !isOnSettings && windowWidth >= 1120.dp
                         if (showRightStage) {
                             VerticalDivider(
                                 modifier = Modifier.width(1.dp).fillMaxHeight(),
