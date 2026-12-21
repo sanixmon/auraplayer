@@ -20,10 +20,10 @@ import java.util.concurrent.CopyOnWriteArrayList
 
 object DesktopWindowBridge {
     @Volatile
-    var versionName: String = "1.5.0"
+    var versionName: String = "1.5.1"
 
     @Volatile
-    var versionCode: Int = 4
+    var versionCode: Int = 5
 
     @Volatile
     var onFullscreenChanged: ((Boolean) -> Unit)? = null

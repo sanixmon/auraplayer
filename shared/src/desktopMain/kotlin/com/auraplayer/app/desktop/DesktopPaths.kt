@@ -2,6 +2,9 @@ package com.auraplayer.app.desktop
 
 import java.io.File
 import java.net.URI
+import java.net.URLDecoder
+import java.nio.charset.StandardCharsets
+import java.nio.file.Paths
 
 enum class DesktopOs(val displayName: String) {
     WINDOWS("Windows"),
@@ -93,12 +96,32 @@ object DesktopPaths {
     }
 
     fun uriOrPathToFile(uriOrPath: String): File? {
-        if (uriOrPath.isBlank() || uriOrPath.startsWith("unavailable://")) return null
-        return if (uriOrPath.startsWith("file://", ignoreCase = true)) {
-            runCatching { File(URI(uriOrPath)) }.getOrNull()
-        } else {
-            File(uriOrPath)
+        val trimmed = uriOrPath.trim()
+        if (trimmed.isEmpty() || trimmed.startsWith("unavailable://", ignoreCase = true)) return null
+        if (trimmed.startsWith("file:", ignoreCase = true)) {
+            val fromNio = runCatching { Paths.get(URI(trimmed)).toFile() }.getOrNull()
+            if (fromNio != null) return fromNio
+
+            val fromIo = runCatching { File(URI(trimmed)) }.getOrNull()
+            if (fromIo != null) return fromIo
+
+            // Fallback for malformed/unescaped file: URIs (e.g., raw spaces or '#' in path)
+            val stripped = trimmed
+                .removePrefix("file://")
+                .removePrefix("FILE://")
+                .removePrefix("file:")
+                .removePrefix("FILE:")
+            val decoded = runCatching {
+                URLDecoder.decode(stripped.replace("+", "%2B"), StandardCharsets.UTF_8.name())
+            }.getOrDefault(stripped)
+            val normalizedPath = if (isWindows && decoded.startsWith("/") && decoded.length >= 3 && decoded[2] == ':') {
+                decoded.substring(1)
+            } else {
+                decoded
+            }
+            return File(normalizedPath)
         }
+        return File(trimmed)
     }
 
     fun fileToCanonicalUri(file: File): String =

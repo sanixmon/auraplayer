@@ -114,6 +114,33 @@ class DesktopMultiplatformTest {
     }
 
     @Test
+    fun `DesktopPaths round-trips file URIs with single slash, spaces, and special characters`() {
+        val nested = File(tempDir, "Arctic Monkeys/2013 - AM").apply { mkdirs() }
+        val trackFile = File(nested, "09 - Why'd You Only Call Me (Live & Unplugged).mp3").apply {
+            writeBytes(ByteArray(32) { 7 })
+        }
+
+        val canonicalUri = DesktopPaths.fileToCanonicalUri(trackFile)
+        assertTrue("Expected file: URI, got $canonicalUri", canonicalUri.startsWith("file:"))
+
+        val resolved = DesktopPaths.uriOrPathToFile(canonicalUri)
+        assertNotNull(resolved)
+        assertTrue("Resolved file must exist: ${resolved?.absolutePath}", resolved!!.isFile)
+        assertEquals(trackFile.canonicalFile, resolved.canonicalFile)
+
+        // Also verify triple-slash file:/// URI and raw absolute path
+        val tripleSlash = canonicalUri.replaceFirst("file:/", "file:///")
+        assertEquals(trackFile.canonicalFile, DesktopPaths.uriOrPathToFile(tripleSlash)?.canonicalFile)
+        assertEquals(trackFile.canonicalFile, DesktopPaths.uriOrPathToFile(trackFile.absolutePath)?.canonicalFile)
+
+        // Verify percent-encoded spaces & apostrophes resolve cleanly on single-slash file:/ URIs
+        val linuxStyleUri = "file:/home/user/Arctic%20Monkeys/09%20-%20Why'd%20You%20Call.mp3"
+        val parsedLinux = DesktopPaths.uriOrPathToFile(linuxStyleUri)
+        assertNotNull(parsedLinux)
+        assertTrue(parsedLinux!!.path.endsWith("Why'd You Call.mp3"))
+    }
+
+    @Test
     fun `AudioSpectrumAnalyzer and VisualizerBus work identically on Desktop JVM`() {
         val analyzer = AudioSpectrumAnalyzer(bassFftSize = 4096, detailFftSize = 1024)
         val bus = VisualizerBus()

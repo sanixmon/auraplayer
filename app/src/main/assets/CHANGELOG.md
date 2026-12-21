@@ -2,6 +2,12 @@
 
 All notable changes to **Aura Player** are documented in this file.
 
+## [1.5.1] - 2026-12-22
+
+### Fixed
+- Fixed Desktop (Linux & Windows) `file:/...` single-slash URI resolution in `DesktopPaths.uriOrPathToFile` so local tracks, watched folders, embedded cover art, and paths with spaces/special characters load and play cleanly without "Audio file not found" errors.
+- Hardened Desktop audio output mixer selection (`AudioSystem.getSourceDataLine` with mixer fallback) for PipeWire/PulseAudio/ALSA on Linux and WASAPI/DirectSound on Windows.
+
 ## [1.5.0] - 2026-12-21
 
 ### Added

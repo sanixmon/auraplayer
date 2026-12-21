@@ -275,8 +275,7 @@ class DesktopPlaybackController(
         var reachedNaturalEof = false
 
         try {
-            val info = DataLine.Info(SourceDataLine::class.java, audioFormat)
-            val openedLine = (AudioSystem.getLine(info) as SourceDataLine).apply {
+            val openedLine = openOutputLine(audioFormat).apply {
                 open(audioFormat, LINE_BUFFER_BYTES)
                 if (autoPlay) start()
             }
@@ -361,6 +360,21 @@ class DesktopPlaybackController(
                 if (activeProcess === proc) activeProcess = null
             }
         }
+    }
+
+    private fun openOutputLine(audioFormat: AudioFormat): SourceDataLine {
+        val direct = runCatching { AudioSystem.getSourceDataLine(audioFormat) }.getOrNull()
+        if (direct != null) return direct
+
+        val info = DataLine.Info(SourceDataLine::class.java, audioFormat)
+        for (mixerInfo in AudioSystem.getMixerInfo()) {
+            val mixer = runCatching { AudioSystem.getMixer(mixerInfo) }.getOrNull() ?: continue
+            if (mixer.isLineSupported(info)) {
+                val candidate = runCatching { mixer.getLine(info) as? SourceDataLine }.getOrNull()
+                if (candidate != null) return candidate
+            }
+        }
+        return AudioSystem.getLine(info) as SourceDataLine
     }
 
     private fun handleTrackCompleted(gen: Long) {
