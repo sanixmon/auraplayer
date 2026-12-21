@@ -23,30 +23,12 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
-enum class RepeatMode {
-    OFF,
-    ALL,
-    ONE
-}
-
-data class PlaybackUiState(
-    val currentTrack: Track? = null,
-    val queue: List<Track> = emptyList(),
-    val currentIndex: Int = -1,
-    val isPlaying: Boolean = false,
-    val positionMs: Long = 0L,
-    val durationMs: Long = 0L,
-    val shuffleEnabled: Boolean = false,
-    val repeatMode: RepeatMode = RepeatMode.OFF,
-    val isConnected: Boolean = false
-)
-
-class PlaybackController(
+class AndroidPlaybackController(
     private val context: Context
-) {
+) : PlaybackController {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val _state = MutableStateFlow(PlaybackUiState())
-    val state: StateFlow<PlaybackUiState> = _state.asStateFlow()
+    override val state: StateFlow<PlaybackUiState> = _state.asStateFlow()
 
     private var controllerFuture: ListenableFuture<MediaController>? = null
     private var mediaController: MediaController? = null
@@ -68,7 +50,7 @@ class PlaybackController(
         }
     }
 
-    fun connect() {
+    override fun connect() {
         if (controllerFuture != null) return
         val sessionToken = SessionToken(
             context,
@@ -93,11 +75,7 @@ class PlaybackController(
         )
     }
 
-    /**
-     * Loads available tracks into the Playback Queue, preserving exact positional index
-     * even when a playlist contains duplicate tracks, and skipping Unavailable entries.
-     */
-    fun playTracks(tracks: List<Track>, startIndex: Int = 0) {
+    override fun playTracks(tracks: List<Track>, startIndex: Int) {
         if (tracks.isEmpty()) return
         val clampedStart = startIndex.coerceIn(0, tracks.lastIndex)
 
@@ -140,7 +118,7 @@ class PlaybackController(
         }
     }
 
-    fun togglePlayPause() {
+    override fun togglePlayPause() {
         val controller = mediaController ?: return
         if (controller.isPlaying) {
             controller.pause()
@@ -152,14 +130,14 @@ class PlaybackController(
         }
     }
 
-    fun skipToNext() {
+    override fun skipToNext() {
         val controller = mediaController ?: return
         if (controller.hasNextMediaItem()) {
             controller.seekToNextMediaItem()
         }
     }
 
-    fun skipToPrevious() {
+    override fun skipToPrevious() {
         val controller = mediaController ?: return
         if (controller.currentPosition > 3000L || !controller.hasPreviousMediaItem()) {
             controller.seekTo(0L)
@@ -168,14 +146,14 @@ class PlaybackController(
         }
     }
 
-    fun seekTo(positionMs: Long) {
+    override fun seekTo(positionMs: Long) {
         val controller = mediaController ?: return
         val clamped = positionMs.coerceAtLeast(0L)
         controller.seekTo(clamped)
         _state.update { it.copy(positionMs = clamped) }
     }
 
-    fun skipToQueueIndex(index: Int) {
+    override fun skipToQueueIndex(index: Int) {
         val controller = mediaController ?: return
         if (index in 0 until controller.mediaItemCount) {
             controller.seekTo(index, 0L)
@@ -183,12 +161,12 @@ class PlaybackController(
         }
     }
 
-    fun toggleShuffle() {
+    override fun toggleShuffle() {
         val controller = mediaController ?: return
         controller.shuffleModeEnabled = !controller.shuffleModeEnabled
     }
 
-    fun cycleRepeatMode() {
+    override fun cycleRepeatMode() {
         val controller = mediaController ?: return
         controller.repeatMode = when (controller.repeatMode) {
             Player.REPEAT_MODE_OFF -> Player.REPEAT_MODE_ALL

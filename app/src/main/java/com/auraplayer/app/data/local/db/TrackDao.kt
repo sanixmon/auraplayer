@@ -36,6 +36,28 @@ interface TrackDao {
     @Query(
         """
         SELECT * FROM tracks
+        WHERE (:includeUnavailable = 1 OR isAvailable = 1)
+          AND (:query = '' OR title LIKE '%' || :query || '%' OR artist LIKE '%' || :query || '%' OR album LIKE '%' || :query || '%')
+          AND (:formatFilter IS NULL OR format = :formatFilter)
+        ORDER BY
+            CASE WHEN :sortBy = 'TITLE' THEN title END COLLATE NOCASE ASC,
+            CASE WHEN :sortBy = 'ARTIST' THEN artist END COLLATE NOCASE ASC,
+            CASE WHEN :sortBy = 'ALBUM' THEN album END COLLATE NOCASE ASC,
+            CASE WHEN :sortBy = 'DURATION' THEN durationMs END DESC,
+            CASE WHEN :sortBy = 'DATE_ADDED' THEN dateAddedSec END DESC,
+            title COLLATE NOCASE ASC
+        """
+    )
+    fun observeFilteredTracks(
+        query: String,
+        formatFilter: String?,
+        sortBy: String,
+        includeUnavailable: Boolean
+    ): Flow<List<TrackEntity>>
+
+    @Query(
+        """
+        SELECT * FROM tracks
         WHERE isAvailable = 1
           AND (:query = '' OR title LIKE '%' || :query || '%' OR artist LIKE '%' || :query || '%' OR album LIKE '%' || :query || '%')
           AND (:formatFilter IS NULL OR format = :formatFilter)

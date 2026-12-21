@@ -98,13 +98,13 @@ jobs:
           echo "RELEASE_KEY_PASSWORD=${{ secrets.KEY_PASSWORD }}" >> "$GITHUB_ENV"
 
       - name: Run Unit Tests
-        run: gradle testDebugUnitTest --stacktrace
+        run: gradle :shared:testDebugUnitTest :app:testDebugUnitTest --stacktrace
 
       - name: Run Android Lint
-        run: gradle lintDebug --stacktrace
+        run: gradle :app:lintDebug --stacktrace
 
       - name: Build Signed arm64-v8a Release APK
-        run: gradle assembleRelease --stacktrace
+        run: gradle :app:assembleRelease --stacktrace
 
       - name: Package Release APK, Checksum & Wrapped Changelog
         id: package-release

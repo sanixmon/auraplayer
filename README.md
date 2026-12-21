@@ -1,8 +1,18 @@
-# Aura Player — Offline Local Music Player
+# Aura Player — Multiplatform Offline Local Music Player
 
-Aura Player is an offline-only Android local music player built with **Kotlin**, **Jetpack Compose Material 3**, **Jetpack Media3 (ExoPlayer + MediaSessionService)**, **Room + Paging 3**, and **DataStore**, featuring a real-time customizable PCM **Visualizer**.
+Aura Player is an offline-only local music player for **Android, Windows, and Linux**, built with **Kotlin Multiplatform**, **Compose Multiplatform (Material 3)**, **DataStore**, and a real-time customizable PCM **Visualizer** with Avee-inspired post-FX.
 
-> **Build Policy:** All compilation, LGPL FFmpeg native compilation, Android Lint, R8 release verification, and unit tests run exclusively in **GitHub Actions CI** ([`.github/workflows/android-ci.yml`](.github/workflows/android-ci.yml)).
+---
+
+## Multiplatform Architecture
+- **`:shared`** (Kotlin Multiplatform + Compose Multiplatform):
+  - Shared UI screens (`Library`, `Playlists`, `PlaylistDetail`, `NowPlaying`, `Settings`), adaptive navigation (`NavigationBar` / `NavigationRail` / two-pane docked Visualizer Deck), Material 3 theme + dynamic album color extractor, and all 8 real-time visualizer styles + post-FX.
+  - Shared DSP (`AudioSpectrumAnalyzer`, `VisualizerBus`), domain models, `MusicRepository`, `PlaylistRepository`, `AuraBackupManager`, `VisualizerPreferencesDataSource`, and `AppUpdateManager`.
+  - **Desktop (`desktopMain`)**: SQLite JDBC store, FFmpeg/ffprobe multi-format playback + metadata + embedded cover art extraction, Java Sound `SourceDataLine` low-latency output with real-time PCM visualizer tapping, Skia SkSL GPU RGB Split shader, and native OS file/folder pickers (GTK `zenity` / KDE `kdialog` on Linux, native Swing L&F on Windows).
+- **`:app`** (Android):
+  - Jetpack Media3 (`ExoPlayer` + `MediaSessionService` + bundled LGPL FFmpeg AAR), Room SQLite, SAF Watched Folders, AGSL RuntimeShader (Android 13+), and in-app APK updater.
+- **`:desktopApp`** (Windows & Linux):
+  - Compose Desktop window with dynamic resizing, keyboard shortcuts (`F11` fullscreen, `Esc` back/exit fullscreen, `Ctrl+Left/Right` previous/next track), and native packaging (`.msi`/`.zip` on Windows, `.deb`/`.tar.gz` on Linux).
 
 ---
 
@@ -17,30 +27,48 @@ Aura Player is an offline-only Android local music player built with **Kotlin**,
 
 ## Key Capabilities
 
-### 1. 21 Offline Audio Formats (Hardware MediaCodec + LGPL FFmpeg)
-Configured with `EXTENSION_RENDERER_MODE_ON` in [`AuraPlaybackService.kt`](app/src/main/java/com/auraplayer/app/playback/AuraPlaybackService.kt):
+### 1. 21 Offline Audio Formats
+- **Android:** Hardware `MediaCodec` + bundled LGPL Media3 FFmpeg extension (`EXTENSION_RENDERER_MODE_ON`).
+- **Windows & Linux:** System/bundled `ffmpeg` + `ffprobe` PCM decoding piped into `SourceDataLine` (with built-in WAV/AIFF fallback via JDK `AudioSystem`).
 - **Lossless:** `FLAC`, `WAV`, `ALAC`, `APE`, `WavPack (WV)`, `TTA`
 - **Lossy & Studio Containers:** `MP3`, `AAC`, `M4A`, `OGG`, `OPUS`, `WMA`, `Musepack (MPC)`, `AC3`, `E-AC3`, `DTS`, `WebM`, `MKA`, `AMR`, `MIDI`, `3GP`
 
-### 2. Large Library Scale & Watched Folders
-- **Room Paging 3:** [`TrackDao.pagingSource`](app/src/main/java/com/auraplayer/app/data/local/db/TrackDao.kt) streams 10,000+ tracks smoothly with SQLite-indexed search, format filtering, and 5 sort orders.
-- **Watched Folders + Fingerprint Deduplication:** Grant folders via `OpenDocumentTree` ([`WatchedFolderEntity.kt`](app/src/main/java/com/auraplayer/app/data/local/db/WatchedFolderEntity.kt)) or import files via `OpenMultipleDocuments`. [`TrackFingerprint`](app/src/main/java/com/auraplayer/app/data/model/TrackFingerprint.kt) prevents duplicates across `MediaStore` and Watched Folders.
+### 2. Local Library & Watched Folders
+- Automatically scans `MediaStore` (Android), `~/Music` / `XDG_MUSIC_DIR` (Linux), or `%USERPROFILE%\Music` (Windows), plus any user-added Watched Folders and imported files.
+- [`TrackFingerprint`](shared/src/commonMain/kotlin/com/auraplayer/app/data/model/TrackFingerprint.kt) prevents duplicates and auto-relinks moved files across scans and Aura Backups.
 
 ### 3. Resilient Playlists & Local Aura Backup
-- **Surrogate `PlaylistEntry` + `Unavailable` Survival:** Playlists allow duplicate track slots and survive temporary SD-card unmounts or moves. Missing tracks are marked `Unavailable`, greyed out in playlists with **Relocate / Remove**, auto-skipped in the Playback Queue, and auto-relinked on future Library Scans.
-- **Drag-and-Drop Reordering:** Long-press and drag entries in [`PlaylistDetailScreen.kt`](app/src/main/java/com/auraplayer/app/ui/screens/playlists/PlaylistDetailScreen.kt).
-- **Local JSON Aura Backup:** [`AuraBackupManager.kt`](app/src/main/java/com/auraplayer/app/data/backup/AuraBackupManager.kt) exports/imports single playlists or full backups (all Playlists + Visualizer presets) via SAF.
+- Surrogate `PlaylistEntry` slots allow duplicate tracks and survive missing/unmounted files (`Unavailable` state with **Relocate / Remove**).
+- Drag-and-drop reordering and versioned local JSON backup/restore via [`AuraBackupManager`](shared/src/commonMain/kotlin/com/auraplayer/app/data/backup/AuraBackupManager.kt).
 
-### 4. In-Process PCM Visualizer (8 Settings) & Adaptive Tablet UI
-- [`VisualizerAudioProcessor.kt`](app/src/main/java/com/auraplayer/app/playback/VisualizerAudioProcessor.kt) taps 16/24/32-bit integer and float PCM without `RECORD_AUDIO` and disables audio offload.
-- [`SettingsScreen.kt`](app/src/main/java/com/auraplayer/app/ui/screens/settings/SettingsScreen.kt) provides 5 styles, 5 color schemes, 4 spectrum densities, sensitivity, smoothing, glow, mirror symmetry, and peak caps.
-- [`AuraNavHost.kt`](app/src/main/java/com/auraplayer/app/ui/navigation/AuraNavHost.kt) renders bottom `NavigationBar` on phones, `NavigationRail` on medium tablets, and a two-pane split (Library/Playlist left + docked Visualizer Deck right) on expanded tablets.
+### 4. Real-Time In-Process PCM Visualizer & Avee Post-FX
+- Multi-resolution FFT (`AudioSpectrumAnalyzer`) taps decoded PCM directly with zero microphone access.
+- 8 visualizer styles (`Ring`, `Bars`, `Wave`, `Mirror`, `Pulse`, `Fire Ember`, `Polygon`, `Spiral`), 5 Avee scene presets, particle overlays, blurred cover art, Beat Camera Shake, and GPU Chromatic Aberration RGB Split (AGSL on Android 13+, SkSL on Windows & Linux).
 
 ---
 
-## GitHub CI Pipeline
-[`.github/workflows/android-ci.yml`](.github/workflows/android-ci.yml):
-1. Builds & caches LGPL `lib-decoder-ffmpeg-release.aar` from `androidx/media` `1.5.1` + `FFmpeg release/6.0` (NDK r26b, ABI `26`).
-2. Runs `gradle testDebugUnitTest --stacktrace`.
-3. Runs `gradle lintDebug --stacktrace`.
-4. Builds `gradle assembleDebug --stacktrace` and unsigned `gradle assembleRelease --stacktrace` (verifying R8 + resource shrinking + ABI splits).
+## Running & Building Locally (JDK 17)
+
+```bash
+# Run Desktop app (Linux or Windows)
+gradle :desktopApp:run
+
+# Run Desktop unit tests (Windows & Linux)
+gradle :shared:desktopTest :desktopApp:desktopTest
+
+# Package native Desktop installer
+gradle :desktopApp:packageDeb   # Linux .deb
+gradle :desktopApp:packageMsi   # Windows .msi
+gradle :desktopApp:createDistributable
+
+# Run Android tests, lint, and APK build
+gradle :shared:testDebugUnitTest :app:testDebugUnitTest :app:lintDebug :app:assembleDebug
+```
+
+> **Desktop Note:** Install `ffmpeg` (available in PATH or set `AURA_FFMPEG_PATH`) on Windows/Linux for full 21-format decoding, rich tag probing, and embedded album art extraction.
+
+---
+
+## GitHub CI Pipelines
+- [`.github/workflows/android-ci.yml`](.github/workflows/android-ci.yml): Builds & caches LGPL Media3 FFmpeg AAR, runs unit tests & Android Lint, builds signed `arm64-v8a` APK, and publishes to GitHub Releases.
+- [`.github/workflows/desktop-ci.yml`](.github/workflows/desktop-ci.yml): Runs Desktop unit tests and builds native packages for **Linux** (`.deb` + portable `.tar.gz`) and **Windows** (`.msi` + portable `.zip`), uploading artifacts and attaching them to GitHub Releases.

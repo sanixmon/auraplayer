@@ -21,4 +21,6 @@ dependencyResolutionManagement {
 }
 
 rootProject.name = "AuraPlayer"
+include(":shared")
 include(":app")
+include(":desktopApp")

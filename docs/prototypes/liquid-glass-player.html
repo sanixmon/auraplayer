@@ -1,0 +1,1361 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Aura Player — Apple Liquid Glass Player Prototype (iOS 26 & macOS Tahoe)</title>
+  <style>
+    /* ==========================================================================
+       1. DESIGN TOKENS — ADAPTIVE LIGHT & DARK (WCAG AA VERIFIED)
+       ========================================================================== */
+    :root {
+      color-scheme: light dark;
+
+      /* Typography: SF Pro / system-ui, crisp adaptive ink, zero blurry text shadows */
+      --font-sans: "SF Pro Display", "SF Pro Text", -apple-system, BlinkMacSystemFont,
+        "Segoe UI", system-ui, sans-serif;
+
+      /* Concentric corner radius math: inner = outer - padding */
+      --dock-outer-r: 32px;
+      --dock-pad: 8px;
+      --dock-inner-r: calc(var(--dock-outer-r) - var(--dock-pad)); /* 24px */
+
+      --sidebar-outer-r: 28px;
+      --sidebar-pad: 10px;
+      --sidebar-inner-r: calc(var(--sidebar-outer-r) - var(--sidebar-pad)); /* 18px */
+
+      --tabbar-outer-r: 9999px;
+      --tabbar-pad: 5px;
+
+      /* Gentle spring motion */
+      --spring-ease: cubic-bezier(0.34, 1.56, 0.64, 1);
+      --smooth-ease: cubic-bezier(0.22, 1, 0.36, 1);
+      --motion-fast: 180ms;
+      --motion-med: 320ms;
+
+      /* Content Layer (Standard opaque / standard-material surfaces — NEVER glass) */
+      --bg-canvas: #f5f5f7;
+      --surface-primary: #ffffff;
+      --surface-secondary: #eceef2;
+      --surface-hover: #e4e7ed;
+      --surface-border: rgba(0, 0, 0, 0.08);
+
+      /* Adaptive high-contrast ink */
+      --ink-primary: #111113;      /* >15:1 on light surface */
+      --ink-secondary: #52525b;    /* 7.3:1 on #fff */
+      --ink-muted: #63636e;        /* 5.7:1 on #fff */
+      --accent: #c81e45;           /* 5.6:1 on #fff */
+      --accent-ink: #ffffff;
+      --accent-soft: rgba(200, 30, 69, 0.12);
+
+      /* Liquid Glass — Regular Material (Tab bars, Toolbars, Sidebars, Action Pills) */
+      --glass-regular-bg: linear-gradient(
+        180deg,
+        rgba(255, 255, 255, 0.78) 0%,
+        rgba(248, 249, 252, 0.68) 100%
+      );
+      --glass-regular-blur: blur(28px) saturate(185%);
+      --glass-regular-rim: rgba(255, 255, 255, 0.72);
+      --glass-regular-outer-stroke: rgba(17, 17, 19, 0.08);
+      --glass-regular-inset-top: rgba(255, 255, 255, 0.92);
+      --glass-regular-inset-bottom: rgba(17, 17, 19, 0.08);
+      --glass-regular-shadow:
+        0 12px 32px rgba(15, 23, 42, 0.10),
+        0 2px 8px rgba(15, 23, 42, 0.06);
+
+      /* Controls INSIDE glass (subtle non-glass fill — never stack glass on glass) */
+      --glass-control-hover: rgba(17, 17, 19, 0.07);
+      --glass-control-active: rgba(17, 17, 19, 0.12);
+      --glass-pill-selected-bg: #111113;
+      --glass-pill-selected-ink: #ffffff;
+
+      /* Liquid Glass — Clear Material (Over rich media + calibrated dark scrim) */
+      --glass-clear-bg: linear-gradient(
+        180deg,
+        rgba(28, 28, 32, 0.42) 0%,
+        rgba(18, 18, 22, 0.50) 100%
+      );
+      --glass-clear-blur: blur(18px) saturate(155%);
+      --glass-clear-rim: rgba(255, 255, 255, 0.28);
+      --glass-clear-inset-top: rgba(255, 255, 255, 0.42);
+      --glass-clear-inset-bottom: rgba(255, 255, 255, 0.12);
+      --glass-clear-shadow:
+        0 16px 40px rgba(0, 0, 0, 0.34),
+        0 2px 10px rgba(0, 0, 0, 0.22);
+      --glass-clear-ink: #ffffff;
+      --glass-clear-ink-muted: rgba(255, 255, 255, 0.80);
+      --glass-clear-control-hover: rgba(255, 255, 255, 0.14);
+
+      /* Focus ring */
+      --focus-ring: #0071e3;
+    }
+
+    [data-theme="dark"] {
+      --bg-canvas: #111114;
+      --surface-primary: #1a1a1f;
+      --surface-secondary: #23232a;
+      --surface-hover: #2c2c35;
+      --surface-border: rgba(255, 255, 255, 0.08);
+
+      --ink-primary: #f5f5f7;      /* >15:1 on #1a1a1f */
+      --ink-secondary: #b4b4c0;    /* 8.3:1 on #1a1a1f */
+      --ink-muted: #9898a6;        /* 5.9:1 on #1a1a1f */
+      --accent: #ff4f73;           /* 6.1:1 on #1a1a1f */
+      --accent-ink: #111114;
+      --accent-soft: rgba(255, 79, 115, 0.16);
+
+      /* Liquid Glass — Regular Material (Dark Adaptive) */
+      --glass-regular-bg: linear-gradient(
+        180deg,
+        rgba(46, 46, 54, 0.72) 0%,
+        rgba(30, 30, 36, 0.66) 100%
+      );
+      --glass-regular-rim: rgba(255, 255, 255, 0.18);
+      --glass-regular-outer-stroke: rgba(0, 0, 0, 0.35);
+      --glass-regular-inset-top: rgba(255, 255, 255, 0.28);
+      --glass-regular-inset-bottom: rgba(255, 255, 255, 0.06);
+      --glass-regular-shadow:
+        0 18px 42px rgba(0, 0, 0, 0.45),
+        0 3px 10px rgba(0, 0, 0, 0.30);
+
+      --glass-control-hover: rgba(255, 255, 255, 0.10);
+      --glass-control-active: rgba(255, 255, 255, 0.16);
+      --glass-pill-selected-bg: #f5f5f7;
+      --glass-pill-selected-ink: #111114;
+
+      --focus-ring: #4da3ff;
+    }
+
+    /* ==========================================================================
+       2. RESET & BASE ACCESSIBILITY
+       ========================================================================== */
+    *, *::before, *::after {
+      box-sizing: border-box;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      min-height: 100%;
+      font-family: var(--font-sans);
+      background: var(--bg-canvas);
+      color: var(--ink-primary);
+      -webkit-font-smoothing: antialiased;
+      text-rendering: optimizeLegibility;
+    }
+
+    button, input {
+      font: inherit;
+      color: inherit;
+    }
+
+    button {
+      background: none;
+      border: none;
+      cursor: pointer;
+      padding: 0;
+    }
+
+    :focus-visible {
+      outline: 2px solid var(--focus-ring);
+      outline-offset: 2px;
+    }
+
+    .sr-only {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      padding: 0;
+      margin: -1px;
+      overflow: hidden;
+      clip: rect(0, 0, 0, 0);
+      white-space: nowrap;
+      border: 0;
+    }
+
+    /* ==========================================================================
+       3. LIQUID GLASS PRIMITIVES (STRICTLY FLOATING NAVIGATION & CONTROL LAYER)
+       ========================================================================== */
+    .liquid-glass-regular {
+      background: var(--glass-regular-bg);
+      -webkit-backdrop-filter: var(--glass-regular-blur);
+      backdrop-filter: var(--glass-regular-blur);
+      /* Crisp 1px light rim + bright top inset highlight + subtle bottom reflection + soft shadow */
+      border: 1px solid var(--glass-regular-rim);
+      box-shadow:
+        inset 0 1px 0 var(--glass-regular-inset-top),
+        inset 0 -1px 0 var(--glass-regular-inset-bottom),
+        0 0 0 0.5px var(--glass-regular-outer-stroke),
+        var(--glass-regular-shadow);
+    }
+
+    .liquid-glass-clear {
+      background: var(--glass-clear-bg);
+      -webkit-backdrop-filter: var(--glass-clear-blur);
+      backdrop-filter: var(--glass-clear-blur);
+      color: var(--glass-clear-ink);
+      border: 1px solid var(--glass-clear-rim);
+      box-shadow:
+        inset 0 1px 0 var(--glass-clear-inset-top),
+        inset 0 -1px 0 var(--glass-clear-inset-bottom),
+        var(--glass-clear-shadow);
+    }
+
+    /* Gentle spring hover/press for interactive controls */
+    .spring-control {
+      transition:
+        transform var(--motion-med) var(--spring-ease),
+        background-color var(--motion-fast) var(--smooth-ease),
+        color var(--motion-fast) var(--smooth-ease);
+      will-change: transform;
+    }
+
+    .spring-control:hover {
+      transform: scale(1.035);
+    }
+
+    .spring-control:active {
+      transform: scale(0.955);
+    }
+
+    /* ==========================================================================
+       4. APP SHELL — RESPONSIVE macOS TAHOE (DESKTOP) & iOS 26 (MOBILE)
+       ========================================================================== */
+    .app-shell {
+      position: relative;
+      min-height: 100dvh;
+      display: grid;
+      grid-template-columns: 1fr;
+      background: var(--bg-canvas);
+    }
+
+    /* --- macOS Tahoe Floating Liquid Glass Sidebar (Desktop >= 900px) --- */
+    .tahoe-sidebar {
+      display: none;
+    }
+
+    /* --- Floating Top Toolbar (Liquid Glass Action Pills) --- */
+    .floating-toolbar {
+      position: fixed;
+      top: 14px;
+      left: 16px;
+      right: 16px;
+      z-index: 30;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      pointer-events: none;
+    }
+
+    .toolbar-group {
+      pointer-events: auto;
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 5px;
+      border-radius: 9999px;
+    }
+
+    .toolbar-pill-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      height: 36px;
+      padding: 0 14px;
+      border-radius: 9999px;
+      font-size: 13.5px;
+      font-weight: 600;
+      letter-spacing: -0.01em;
+      color: var(--ink-primary);
+    }
+
+    .toolbar-pill-btn:hover {
+      background: var(--glass-control-hover);
+    }
+
+    .toolbar-pill-btn[aria-pressed="true"],
+    .toolbar-pill-btn[aria-current="page"] {
+      background: var(--glass-pill-selected-bg);
+      color: var(--glass-pill-selected-ink);
+    }
+
+    .toolbar-icon-btn {
+      width: 36px;
+      height: 36px;
+      border-radius: 50%;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      color: var(--ink-primary);
+    }
+
+    .toolbar-icon-btn:hover {
+      background: var(--glass-control-hover);
+    }
+
+    /* --- Standard Opaque Content Layer (NO GLASS ON CONTENT CARDS) --- */
+    .content-layer {
+      min-height: 100dvh;
+      padding: 76px 16px 176px;
+      max-width: 1120px;
+      width: 100%;
+      margin: 0 auto;
+    }
+
+    .view-panel[hidden] {
+      display: none;
+    }
+
+    /* Library View (Standard Opaque Material) */
+    .section-header {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 8px;
+      margin-bottom: 18px;
+    }
+
+    .section-title {
+      margin: 0;
+      font-size: clamp(26px, 4vw, 34px);
+      font-weight: 700;
+      letter-spacing: -0.03em;
+      line-height: 1.15;
+    }
+
+    .section-meta {
+      margin: 0;
+      font-size: 14px;
+      color: var(--ink-secondary);
+      font-variant-numeric: tabular-nums;
+    }
+
+    .hero-album-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(170px, 1fr));
+      gap: 14px;
+      margin-bottom: 26px;
+    }
+
+    /* Content cards are strictly standard opaque surfaces */
+    .content-card {
+      background: var(--surface-primary);
+      border: 1px solid var(--surface-border);
+      border-radius: 20px;
+      padding: 12px;
+      text-align: left;
+      transition: background-color var(--motion-fast) var(--smooth-ease);
+    }
+
+    .content-card:hover {
+      background: var(--surface-secondary);
+    }
+
+    .album-art {
+      width: 100%;
+      aspect-ratio: 1;
+      border-radius: 12px;
+      margin-bottom: 10px;
+      position: relative;
+      overflow: hidden;
+      display: grid;
+      place-items: center;
+    }
+
+    .album-title {
+      font-size: 15px;
+      font-weight: 600;
+      letter-spacing: -0.015em;
+      color: var(--ink-primary);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      margin: 0 0 2px;
+    }
+
+    .album-artist {
+      font-size: 13px;
+      color: var(--ink-secondary);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      margin: 0;
+    }
+
+    /* Track List Card (Opaque Surface) */
+    .track-list-surface {
+      background: var(--surface-primary);
+      border: 1px solid var(--surface-border);
+      border-radius: 22px;
+      overflow: hidden;
+    }
+
+    .track-row {
+      width: 100%;
+      display: grid;
+      grid-template-columns: 44px 1fr auto auto;
+      align-items: center;
+      gap: 12px;
+      padding: 11px 16px;
+      text-align: left;
+      border-bottom: 1px solid var(--surface-border);
+      transition: background-color var(--motion-fast) var(--smooth-ease);
+    }
+
+    .track-row:last-child {
+      border-bottom: none;
+    }
+
+    .track-row:hover {
+      background: var(--surface-secondary);
+    }
+
+    .track-row[aria-current="true"] {
+      background: var(--accent-soft);
+    }
+
+    .track-thumb {
+      width: 44px;
+      height: 44px;
+      border-radius: 10px;
+      flex-shrink: 0;
+    }
+
+    .track-info {
+      min-width: 0;
+    }
+
+    .track-title {
+      font-size: 15px;
+      font-weight: 600;
+      letter-spacing: -0.01em;
+      color: var(--ink-primary);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .track-row[aria-current="true"] .track-title {
+      color: var(--accent);
+    }
+
+    .track-sub {
+      font-size: 13px;
+      color: var(--ink-secondary);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .format-tag {
+      font-size: 11px;
+      font-weight: 600;
+      letter-spacing: 0.03em;
+      padding: 3px 8px;
+      border-radius: 9999px;
+      background: var(--surface-secondary);
+      color: var(--ink-secondary);
+      font-variant-numeric: tabular-nums;
+    }
+
+    .track-duration {
+      font-size: 13px;
+      color: var(--ink-muted);
+      font-variant-numeric: tabular-nums;
+      min-width: 40px;
+      text-align: right;
+    }
+
+    /* ==========================================================================
+       5. NOW PLAYING VIEW — RICH MEDIA STAGE + CLEAR GLASS OVER CALIBRATED SCRIM
+       ========================================================================== */
+    .now-playing-stage {
+      position: relative;
+      border-radius: 28px;
+      overflow: hidden;
+      min-height: min(74dvh, 660px);
+      display: grid;
+      grid-template-rows: 1fr auto;
+      background: #141418;
+      border: 1px solid var(--surface-border);
+    }
+
+    /* Rich artwork media layer (switches per track; supports bright media test) */
+    .stage-media-backdrop {
+      position: absolute;
+      inset: 0;
+      background: var(--art-backdrop);
+      transform: scale(1.04);
+      transition: background var(--motion-med) var(--smooth-ease);
+    }
+
+    /* Calibrated dark scrim ensuring WCAG AA contrast over bright album artwork */
+    .stage-scrim {
+      position: absolute;
+      inset: 0;
+      background: linear-gradient(
+        180deg,
+        rgba(8, 10, 14, 0.24) 0%,
+        rgba(8, 10, 14, 0.44) 48%,
+        rgba(8, 10, 14, 0.78) 100%
+      );
+    }
+
+    .stage-main {
+      position: relative;
+      z-index: 2;
+      display: grid;
+      place-items: center;
+      padding: 32px 24px 20px;
+      gap: 24px;
+    }
+
+    .stage-artwork-frame {
+      width: min(72vw, 310px);
+      aspect-ratio: 1;
+      border-radius: 22px;
+      box-shadow: 0 24px 56px rgba(0, 0, 0, 0.42);
+      overflow: hidden;
+      border: 1px solid rgba(255, 255, 255, 0.18);
+      transition: transform 420ms var(--spring-ease);
+    }
+
+    .now-playing-stage[data-playing="false"] .stage-artwork-frame {
+      transform: scale(0.94);
+    }
+
+    .stage-meta {
+      text-align: center;
+      max-width: 480px;
+      color: #ffffff;
+    }
+
+    .stage-track-title {
+      margin: 0 0 4px;
+      font-size: clamp(22px, 3vw, 28px);
+      font-weight: 700;
+      letter-spacing: -0.025em;
+      color: #ffffff;
+    }
+
+    .stage-track-artist {
+      margin: 0;
+      font-size: 16px;
+      font-weight: 500;
+      color: rgba(255, 255, 255, 0.84);
+    }
+
+    /* Floating Clear Glass Control Deck over rich media (concentric radii) */
+    .stage-controls-wrap {
+      position: relative;
+      z-index: 3;
+      padding: 0 18px 18px;
+      display: flex;
+      justify-content: center;
+    }
+
+    .clear-control-deck {
+      width: 100%;
+      max-width: 560px;
+      padding: 14px 18px 16px;
+      border-radius: var(--dock-outer-r);
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    /* Scrubber inside Clear Glass */
+    .scrubber-row {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .scrubber-input {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 100%;
+      height: 6px;
+      border-radius: 9999px;
+      background: rgba(255, 255, 255, 0.26);
+      outline: none;
+      cursor: pointer;
+    }
+
+    .scrubber-input::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 16px;
+      height: 16px;
+      border-radius: 50%;
+      background: #ffffff;
+      box-shadow: 0 2px 6px rgba(0, 0, 0, 0.35);
+      transition: transform var(--motion-fast) var(--spring-ease);
+    }
+
+    .scrubber-input:hover::-webkit-slider-thumb {
+      transform: scale(1.18);
+    }
+
+    .scrubber-input::-moz-range-thumb {
+      width: 16px;
+      height: 16px;
+      border: none;
+      border-radius: 50%;
+      background: #ffffff;
+      box-shadow: 0 2px 6px rgba(0, 0, 0, 0.35);
+    }
+
+    .time-row {
+      display: flex;
+      justify-content: space-between;
+      font-size: 12px;
+      font-weight: 600;
+      font-variant-numeric: tabular-nums;
+      color: var(--glass-clear-ink-muted);
+    }
+
+    .transport-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .transport-center {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    /* Buttons inside glass deck — NEVER nested glass */
+    .clear-circle-btn {
+      width: 42px;
+      height: 42px;
+      border-radius: 50%;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      color: var(--glass-clear-ink);
+    }
+
+    .clear-circle-btn:hover {
+      background: var(--glass-clear-control-hover);
+    }
+
+    .clear-circle-btn[aria-pressed="true"] {
+      background: rgba(255, 255, 255, 0.22);
+      color: #ffffff;
+    }
+
+    .clear-play-btn {
+      width: 56px;
+      height: 56px;
+      border-radius: 50%;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      background: #ffffff;
+      color: #111114;
+      box-shadow: 0 6px 18px rgba(0, 0, 0, 0.28);
+    }
+
+    .clear-play-btn:hover {
+      background: #f5f5f7;
+    }
+
+    .volume-row {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      color: var(--glass-clear-ink-muted);
+    }
+
+    /* ==========================================================================
+       6. FLOATING BOTTOM CHROME — iOS 26 MINI PLAYER PILL + TAB BAR CAPSULE
+       ========================================================================== */
+    .floating-bottom-stack {
+      position: fixed;
+      left: 14px;
+      right: 14px;
+      bottom: max(14px, env(safe-area-inset-bottom));
+      z-index: 40;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 10px;
+      pointer-events: none;
+    }
+
+    /* Floating Mini Player Pill (Regular Liquid Glass, concentric inner radius) */
+    .mini-player-pill {
+      pointer-events: auto;
+      width: 100%;
+      max-width: 540px;
+      padding: var(--dock-pad);
+      border-radius: var(--dock-outer-r);
+      display: grid;
+      grid-template-columns: 48px 1fr auto;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .mini-player-pill[hidden] {
+      display: none;
+    }
+
+    .mini-cover-btn {
+      width: 48px;
+      height: 48px;
+      border-radius: var(--dock-inner-r);
+      overflow: hidden;
+      flex-shrink: 0;
+    }
+
+    .mini-track-trigger {
+      min-width: 0;
+      text-align: left;
+      padding: 4px 2px;
+      border-radius: 12px;
+    }
+
+    .mini-title {
+      font-size: 14.5px;
+      font-weight: 600;
+      letter-spacing: -0.01em;
+      color: var(--ink-primary);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .mini-artist {
+      font-size: 12.5px;
+      color: var(--ink-secondary);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .mini-actions {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      padding-right: 2px;
+    }
+
+    .dock-circle-btn {
+      width: 40px;
+      height: 40px;
+      border-radius: 50%;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      color: var(--ink-primary);
+    }
+
+    .dock-circle-btn:hover {
+      background: var(--glass-control-hover);
+    }
+
+    .dock-circle-btn.primary-action {
+      background: var(--glass-pill-selected-bg);
+      color: var(--glass-pill-selected-ink);
+    }
+
+    /* Floating iOS 26 Capsule Tab Bar (Regular Liquid Glass) */
+    .ios-tab-bar {
+      pointer-events: auto;
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: var(--tabbar-pad);
+      border-radius: var(--tabbar-outer-r);
+    }
+
+    .tab-pill {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 7px;
+      height: 44px;
+      padding: 0 18px;
+      border-radius: 9999px;
+      font-size: 13.5px;
+      font-weight: 600;
+      color: var(--ink-secondary);
+    }
+
+    .tab-pill:hover {
+      color: var(--ink-primary);
+      background: var(--glass-control-hover);
+    }
+
+    .tab-pill[aria-current="page"] {
+      background: var(--glass-pill-selected-bg);
+      color: var(--glass-pill-selected-ink);
+    }
+
+    /* ==========================================================================
+       7. macOS TAHOE DESKTOP BREAKPOINT (>= 900px)
+       ========================================================================== */
+    @media (min-width: 900px) {
+      .app-shell {
+        grid-template-columns: 268px 1fr;
+      }
+
+      /* Floating Liquid Glass Sidebar */
+      .tahoe-sidebar {
+        display: flex;
+        flex-direction: column;
+        position: fixed;
+        top: 16px;
+        left: 16px;
+        bottom: 16px;
+        width: 244px;
+        padding: var(--sidebar-pad);
+        border-radius: var(--sidebar-outer-r);
+        z-index: 35;
+        gap: 6px;
+      }
+
+      .sidebar-brand {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        padding: 10px 12px 14px;
+      }
+
+      .brand-mark {
+        width: 30px;
+        height: 30px;
+        border-radius: 9px;
+        background: var(--ink-primary);
+        color: var(--bg-canvas);
+        display: grid;
+        place-items: center;
+        font-weight: 800;
+        font-size: 14px;
+      }
+
+      .brand-name {
+        font-size: 16px;
+        font-weight: 700;
+        letter-spacing: -0.02em;
+      }
+
+      .sidebar-section-label {
+        font-size: 11px;
+        font-weight: 700;
+        letter-spacing: 0.06em;
+        text-transform: uppercase;
+        color: var(--ink-muted);
+        padding: 10px 12px 4px;
+      }
+
+      .sidebar-nav-btn {
+        width: 100%;
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        height: 40px;
+        padding: 0 12px;
+        border-radius: var(--sidebar-inner-r);
+        font-size: 14px;
+        font-weight: 600;
+        color: var(--ink-secondary);
+        text-align: left;
+      }
+
+      .sidebar-nav-btn:hover {
+        background: var(--glass-control-hover);
+        color: var(--ink-primary);
+      }
+
+      .sidebar-nav-btn[aria-current="page"] {
+        background: var(--glass-pill-selected-bg);
+        color: var(--glass-pill-selected-ink);
+      }
+
+      .sidebar-spacer {
+        flex: 1;
+      }
+
+      .sidebar-footer-note {
+        padding: 10px 12px 6px;
+        font-size: 12px;
+        color: var(--ink-muted);
+        line-height: 1.4;
+      }
+
+      .floating-toolbar {
+        left: 280px;
+        right: 24px;
+      }
+
+      .content-layer {
+        grid-column: 2;
+        padding: 78px 28px 120px;
+      }
+
+      .ios-tab-bar {
+        display: none;
+      }
+
+      .floating-bottom-stack {
+        left: 280px;
+        right: 24px;
+        bottom: 18px;
+      }
+
+      .mini-player-pill {
+        max-width: 660px;
+      }
+    }
+
+    /* ==========================================================================
+       8. REDUCED MOTION ACCESSIBILITY
+       ========================================================================== */
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after {
+        animation-duration: 0.01ms !important;
+        animation-iteration-count: 1 !important;
+        transition-duration: 0.01ms !important;
+        scroll-behavior: auto !important;
+      }
+
+      .spring-control:hover,
+      .spring-control:active,
+      .now-playing-stage[data-playing="false"] .stage-artwork-frame {
+        transform: none !important;
+      }
+    }
+
+    /* Rich Artwork Swatches (Photography-style tonal gradients, NO neon mesh orbs) */
+    .art-midnight {
+      background: linear-gradient(145deg, #1b2845 0%, #274060 52%, #121c2e 100%);
+    }
+    .art-amber {
+      background: linear-gradient(145deg, #b85d19 0%, #e09f3e 55%, #5c2a12 100%);
+    }
+    .art-alpine {
+      background: linear-gradient(145deg, #d8e2dc 0%, #9db4c0 52%, #4a6070 100%);
+    }
+    .art-crimson {
+      background: linear-gradient(145deg, #7f1d1d 0%, #be123c 55%, #2b0b14 100%);
+    }
+  </style>
+</head>
+<body>
+  <div class="app-shell">
+    <!-- ========================================================================
+         macOS TAHOE FLOATING SIDEBAR (REGULAR LIQUID GLASS)
+         ======================================================================== -->
+    <aside class="tahoe-sidebar liquid-glass-regular" aria-label="Primary navigation">
+      <div class="sidebar-brand">
+        <div class="brand-mark" aria-hidden="true">A</div>
+        <span class="brand-name">Aura Player</span>
+      </div>
+
+      <span class="sidebar-section-label">Library</span>
+      <button type="button" class="sidebar-nav-btn spring-control" data-nav="library" aria-current="page">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>
+        Songs
+      </button>
+      <button type="button" class="sidebar-nav-btn spring-control" data-nav="nowplaying">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><polygon points="10 8 16 12 10 16 10 8" fill="currentColor" stroke="none"/></svg>
+        Now Playing
+      </button>
+
+      <span class="sidebar-section-label">Playlists</span>
+      <button type="button" class="sidebar-nav-btn spring-control" data-nav="library">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><line x1="3" y1="6" x2="3.01" y2="6"/><line x1="3" y1="12" x2="3.01" y2="12"/><line x1="3" y1="18" x2="3.01" y2="18"/></svg>
+        Lossless Focus
+      </button>
+      <button type="button" class="sidebar-nav-btn spring-control" data-nav="library">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 1 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg>
+        Late Night Drive
+      </button>
+
+      <div class="sidebar-spacer"></div>
+      <div class="sidebar-footer-note">
+        Offline Local Library<br />
+        21 Formats • PCM Engine
+      </div>
+    </aside>
+
+    <!-- ========================================================================
+         FLOATING TOP TOOLBAR (REGULAR LIQUID GLASS PILLS)
+         ======================================================================== -->
+    <header class="floating-toolbar">
+      <div class="toolbar-group liquid-glass-regular" role="group" aria-label="View switcher">
+        <button type="button" class="toolbar-pill-btn spring-control" data-nav="library" aria-current="page">
+          Library
+        </button>
+        <button type="button" class="toolbar-pill-btn spring-control" data-nav="nowplaying">
+          Now Playing
+        </button>
+      </div>
+
+      <div class="toolbar-group liquid-glass-regular" role="group" aria-label="Appearance controls">
+        <button
+          type="button"
+          id="themeToggleBtn"
+          class="toolbar-pill-btn spring-control"
+          aria-pressed="true"
+          aria-label="Toggle Light and Dark appearance"
+        >
+          <span id="themeToggleLabel">Dark</span>
+        </button>
+      </div>
+    </header>
+
+    <!-- ========================================================================
+         CONTENT LAYER (STRICTLY STANDARD OPAQUE SURFACES — NO GLASS ON CARDS)
+         ======================================================================== -->
+    <main class="content-layer">
+      <!-- LIBRARY PANEL -->
+      <section id="panel-library" class="view-panel" aria-labelledby="library-heading">
+        <div class="section-header">
+          <h1 id="library-heading" class="section-title">Local Library</h1>
+          <p class="section-meta">4 Lossless Tracks • Offline</p>
+        </div>
+
+        <div class="hero-album-grid" role="list" aria-label="Featured albums">
+          <button type="button" class="content-card" data-track-idx="0" role="listitem">
+            <div class="album-art art-midnight" aria-hidden="true"></div>
+            <p class="album-title">Midnight Horizon</p>
+            <p class="album-artist">Sora Takahashi</p>
+          </button>
+          <button type="button" class="content-card" data-track-idx="1" role="listitem">
+            <div class="album-art art-amber" aria-hidden="true"></div>
+            <p class="album-title">Golden Tape Sessions</p>
+            <p class="album-artist">Klara Lindqvist</p>
+          </button>
+          <button type="button" class="content-card" data-track-idx="2" role="listitem">
+            <div class="album-art art-alpine" aria-hidden="true"></div>
+            <p class="album-title">Whiteout Glaciers</p>
+            <p class="album-artist">Nordic Ensemble</p>
+          </button>
+          <button type="button" class="content-card" data-track-idx="3" role="listitem">
+            <div class="album-art art-crimson" aria-hidden="true"></div>
+            <p class="album-title">Velvet Analog</p>
+            <p class="album-artist">Marlow &amp; Co.</p>
+          </button>
+        </div>
+
+        <div class="track-list-surface" role="list" aria-label="Songs">
+          <button type="button" class="track-row" data-track-idx="0" aria-current="true" role="listitem">
+            <span class="track-thumb art-midnight" aria-hidden="true"></span>
+            <span class="track-info">
+              <span class="track-title">Midnight Horizon</span>
+              <span class="track-sub">Sora Takahashi • Quiet Cities</span>
+            </span>
+            <span class="format-tag">FLAC</span>
+            <span class="track-duration">4:18</span>
+          </button>
+
+          <button type="button" class="track-row" data-track-idx="1" aria-current="false" role="listitem">
+            <span class="track-thumb art-amber" aria-hidden="true"></span>
+            <span class="track-info">
+              <span class="track-title">Golden Tape Sessions</span>
+              <span class="track-sub">Klara Lindqvist • Warmth in Mono</span>
+            </span>
+            <span class="format-tag">ALAC</span>
+            <span class="track-duration">3:42</span>
+          </button>
+
+          <button type="button" class="track-row" data-track-idx="2" aria-current="false" role="listitem">
+            <span class="track-thumb art-alpine" aria-hidden="true"></span>
+            <span class="track-info">
+              <span class="track-title">Whiteout Glaciers (Bright Backdrop Test)</span>
+              <span class="track-sub">Nordic Ensemble • Glass &amp; Snow</span>
+            </span>
+            <span class="format-tag">WAV</span>
+            <span class="track-duration">5:09</span>
+          </button>
+
+          <button type="button" class="track-row" data-track-idx="3" aria-current="false" role="listitem">
+            <span class="track-thumb art-crimson" aria-hidden="true"></span>
+            <span class="track-info">
+              <span class="track-title">Velvet Analog</span>
+              <span class="track-sub">Marlow &amp; Co. • Nocturne</span>
+            </span>
+            <span class="format-tag">OPUS</span>
+            <span class="track-duration">3:56</span>
+          </button>
+        </div>
+      </section>
+
+      <!-- NOW PLAYING PANEL (CLEAR GLASS OVER RICH MEDIA + CALIBRATED DARK SCRIM) -->
+      <section id="panel-nowplaying" class="view-panel" hidden aria-label="Now Playing">
+        <div id="nowPlayingStage" class="now-playing-stage" data-playing="true">
+          <div id="stageBackdrop" class="stage-media-backdrop art-midnight" aria-hidden="true"></div>
+          <div class="stage-scrim" aria-hidden="true"></div>
+
+          <div class="stage-main">
+            <div id="stageArtwork" class="stage-artwork-frame art-midnight" role="img" aria-label="Album cover artwork"></div>
+            <div class="stage-meta">
+              <h2 id="stageTitle" class="stage-track-title">Midnight Horizon</h2>
+              <p id="stageArtist" class="stage-track-artist">Sora Takahashi • Quiet Cities</p>
+            </div>
+          </div>
+
+          <div class="stage-controls-wrap">
+            <!-- Clear Liquid Glass control surface floating over rich media -->
+            <div class="clear-control-deck liquid-glass-clear" role="region" aria-label="Playback controls">
+              <div class="scrubber-row">
+                <label for="scrubber" class="sr-only">Seek track position</label>
+                <input
+                  id="scrubber"
+                  class="scrubber-input"
+                  type="range"
+                  min="0"
+                  max="258"
+                  value="84"
+                  aria-label="Track progress"
+                />
+                <div class="time-row">
+                  <span id="elapsedLabel">1:24</span>
+                  <span id="remainingLabel">-2:54</span>
+                </div>
+              </div>
+
+              <div class="transport-row">
+                <button
+                  type="button"
+                  id="shuffleBtn"
+                  class="clear-circle-btn spring-control"
+                  aria-label="Shuffle"
+                  aria-pressed="false"
+                >
+                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="16 3 21 3 21 8"/><line x1="4" y1="20" x2="21" y2="3"/><polyline points="21 16 21 21 16 21"/><line x1="15" y1="15" x2="21" y2="21"/><line x1="4" y1="4" x2="9" y2="9"/></svg>
+                </button>
+
+                <div class="transport-center">
+                  <button type="button" id="prevBtn" class="clear-circle-btn spring-control" aria-label="Previous track">
+                    <svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M6 6h2v12H6zm3.5 6 8.5 6V6z"/></svg>
+                  </button>
+
+                  <button type="button" id="stagePlayBtn" class="clear-play-btn spring-control" aria-label="Pause" aria-pressed="true">
+                    <svg id="stagePlayIcon" width="24" height="24" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M6 5h4v14H6zm8 0h4v14h-4z"/></svg>
+                  </button>
+
+                  <button type="button" id="nextBtn" class="clear-circle-btn spring-control" aria-label="Next track">
+                    <svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M16 6h2v12h-2zM6 18l8.5-6L6 6z"/></svg>
+                  </button>
+                </div>
+
+                <button
+                  type="button"
+                  id="repeatBtn"
+                  class="clear-circle-btn spring-control"
+                  aria-label="Repeat"
+                  aria-pressed="false"
+                >
+                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="17 1 21 5 17 9"/><path d="M3 11V9a4 4 0 0 1 4-4h14"/><polyline points="7 23 3 19 7 15"/><path d="M21 13v2a4 4 0 0 1-4 4H3"/></svg>
+                </button>
+              </div>
+
+              <div class="volume-row">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/></svg>
+                <label for="volumeSlider" class="sr-only">Volume</label>
+                <input
+                  id="volumeSlider"
+                  class="scrubber-input"
+                  type="range"
+                  min="0"
+                  max="100"
+                  value="78"
+                  aria-label="Volume"
+                />
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <!-- ========================================================================
+         FLOATING BOTTOM LAYER: MINI PLAYER PILL + iOS 26 CAPSULE TAB BAR
+         (REGULAR LIQUID GLASS — NEVER STACKED GLASS ON GLASS)
+         ======================================================================== -->
+    <div class="floating-bottom-stack">
+      <div id="miniPlayerPill" class="mini-player-pill liquid-glass-regular" role="region" aria-label="Mini player">
+        <button type="button" id="miniCover" class="mini-cover-btn art-midnight spring-control" aria-label="Open Now Playing"></button>
+        <button type="button" id="miniTrackTrigger" class="mini-track-trigger" aria-label="Open Now Playing">
+          <div id="miniTitle" class="mini-title">Midnight Horizon</div>
+          <div id="miniArtist" class="mini-artist">Sora Takahashi • FLAC</div>
+        </button>
+        <div class="mini-actions">
+          <button type="button" id="miniPlayBtn" class="dock-circle-btn primary-action spring-control" aria-label="Pause" aria-pressed="true">
+            <svg id="miniPlayIcon" width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M6 5h4v14H6zm8 0h4v14h-4z"/></svg>
+          </button>
+          <button type="button" id="miniNextBtn" class="dock-circle-btn spring-control" aria-label="Next track">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M16 6h2v12h-2zM6 18l8.5-6L6 6z"/></svg>
+          </button>
+        </div>
+      </div>
+
+      <nav class="ios-tab-bar liquid-glass-regular" aria-label="Bottom navigation">
+        <button type="button" class="tab-pill spring-control" data-nav="library" aria-current="page">
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>
+          Library
+        </button>
+        <button type="button" class="tab-pill spring-control" data-nav="nowplaying">
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><polygon points="10 8 16 12 10 16 10 8" fill="currentColor" stroke="none"/></svg>
+          Player
+        </button>
+      </nav>
+    </div>
+  </div>
+
+  <script>
+    const tracks = [
+      { title: "Midnight Horizon", artist: "Sora Takahashi", album: "Quiet Cities", format: "FLAC", duration: 258, art: "art-midnight" },
+      { title: "Golden Tape Sessions", artist: "Klara Lindqvist", album: "Warmth in Mono", format: "ALAC", duration: 222, art: "art-amber" },
+      { title: "Whiteout Glaciers", artist: "Nordic Ensemble", album: "Glass & Snow", format: "WAV", duration: 309, art: "art-alpine" },
+      { title: "Velvet Analog", artist: "Marlow & Co.", album: "Nocturne", format: "OPUS", duration: 236, art: "art-crimson" }
+    ];
+
+    let currentIdx = 0;
+    let isPlaying = true;
+    let positionSec = 84;
+    let activeView = "library";
+
+    const PLAY_PATH = '<path d="M8 5v14l11-7z"/>';
+    const PAUSE_PATH = '<path d="M6 5h4v14H6zm8 0h4v14h-4z"/>';
+
+    const formatTime = (sec) => {
+      const s = Math.max(0, Math.floor(sec));
+      return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
+    };
+
+    const renderTrack = () => {
+      const t = tracks[currentIdx];
+      document.getElementById("stageTitle").textContent = t.title;
+      document.getElementById("stageArtist").textContent = `${t.artist} • ${t.album}`;
+      document.getElementById("miniTitle").textContent = t.title;
+      document.getElementById("miniArtist").textContent = `${t.artist} • ${t.format}`;
+
+      ["stageBackdrop", "stageArtwork", "miniCover"].forEach((id) => {
+        const el = document.getElementById(id);
+        el.classList.remove("art-midnight", "art-amber", "art-alpine", "art-crimson");
+        el.classList.add(t.art);
+      });
+
+      const scrubber = document.getElementById("scrubber");
+      scrubber.max = String(t.duration);
+      positionSec = Math.min(positionSec, t.duration);
+      scrubber.value = String(positionSec);
+      renderTime();
+
+      document.querySelectorAll(".track-row").forEach((row) => {
+        row.setAttribute("aria-current", Number(row.dataset.trackIdx) === currentIdx ? "true" : "false");
+      });
+    };
+
+    const renderTime = () => {
+      const t = tracks[currentIdx];
+      document.getElementById("elapsedLabel").textContent = formatTime(positionSec);
+      document.getElementById("remainingLabel").textContent = `-${formatTime(t.duration - positionSec)}`;
+    };
+
+    const renderPlayback = () => {
+      document.getElementById("nowPlayingStage").dataset.playing = String(isPlaying);
+      document.getElementById("stagePlayIcon").innerHTML = isPlaying ? PAUSE_PATH : PLAY_PATH;
+      document.getElementById("miniPlayIcon").innerHTML = isPlaying ? PAUSE_PATH : PLAY_PATH;
+      ["stagePlayBtn", "miniPlayBtn"].forEach((id) => {
+        const btn = document.getElementById(id);
+        btn.setAttribute("aria-pressed", String(isPlaying));
+        btn.setAttribute("aria-label", isPlaying ? "Pause" : "Play");
+      });
+    };
+
+    const switchView = (view) => {
+      activeView = view;
+      document.getElementById("panel-library").hidden = view !== "library";
+      document.getElementById("panel-nowplaying").hidden = view !== "nowplaying";
+      document.getElementById("miniPlayerPill").hidden = view === "nowplaying";
+
+      document.querySelectorAll("[data-nav]").forEach((btn) => {
+        if (btn.dataset.nav === view) {
+          btn.setAttribute("aria-current", "page");
+        } else {
+          btn.removeAttribute("aria-current");
+        }
+      });
+    };
+
+    document.querySelectorAll("[data-nav]").forEach((btn) => {
+      btn.addEventListener("click", () => switchView(btn.dataset.nav));
+    });
+
+    document.querySelectorAll("[data-track-idx]").forEach((el) => {
+      el.addEventListener("click", () => {
+        currentIdx = Number(el.dataset.trackIdx);
+        positionSec = 0;
+        isPlaying = true;
+        renderTrack();
+        renderPlayback();
+      });
+    });
+
+    const togglePlay = () => {
+      isPlaying = !isPlaying;
+      renderPlayback();
+    };
+
+    const stepTrack = (delta) => {
+      currentIdx = (currentIdx + delta + tracks.length) % tracks.length;
+      positionSec = 0;
+      isPlaying = true;
+      renderTrack();
+      renderPlayback();
+    };
+
+    document.getElementById("stagePlayBtn").addEventListener("click", togglePlay);
+    document.getElementById("miniPlayBtn").addEventListener("click", togglePlay);
+    document.getElementById("nextBtn").addEventListener("click", () => stepTrack(1));
+    document.getElementById("miniNextBtn").addEventListener("click", () => stepTrack(1));
+    document.getElementById("prevBtn").addEventListener("click", () => stepTrack(-1));
+    document.getElementById("miniCover").addEventListener("click", () => switchView("nowplaying"));
+    document.getElementById("miniTrackTrigger").addEventListener("click", () => switchView("nowplaying"));
+
+    ["shuffleBtn", "repeatBtn"].forEach((id) => {
+      const btn = document.getElementById(id);
+      btn.addEventListener("click", () => {
+        const pressed = btn.getAttribute("aria-pressed") === "true";
+        btn.setAttribute("aria-pressed", String(!pressed));
+      });
+    });
+
+    document.getElementById("scrubber").addEventListener("input", (e) => {
+      positionSec = Number(e.target.value);
+      renderTime();
+    });
+
+    document.getElementById("themeToggleBtn").addEventListener("click", (e) => {
+      const html = document.documentElement;
+      const isDark = html.dataset.theme === "dark";
+      html.dataset.theme = isDark ? "light" : "dark";
+      e.currentTarget.setAttribute("aria-pressed", String(!isDark));
+      document.getElementById("themeToggleLabel").textContent = isDark ? "Light" : "Dark";
+    });
+
+    setInterval(() => {
+      if (!isPlaying) return;
+      const dur = tracks[currentIdx].duration;
+      positionSec = (positionSec + 1) % dur;
+      document.getElementById("scrubber").value = String(positionSec);
+      renderTime();
+    }, 1000);
+
+    renderTrack();
+    renderPlayback();
+  </script>
+</body>
+</html>

@@ -8,58 +8,19 @@ import androidx.core.content.FileProvider
 import com.auraplayer.app.BuildConfig
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import kotlinx.serialization.SerialName
-import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import java.io.File
 import java.net.HttpURLConnection
 import java.net.URL
 
-@Serializable
-data class GitHubReleaseDto(
-    @SerialName("tag_name") val tagName: String = "",
-    val name: String = "",
-    val body: String = "",
-    @SerialName("published_at") val publishedAt: String = "",
-    @SerialName("html_url") val htmlUrl: String = "",
-    val draft: Boolean = false,
-    val prerelease: Boolean = false,
-    val assets: List<GitHubAssetDto> = emptyList()
-)
-
-@Serializable
-data class GitHubAssetDto(
-    val name: String = "",
-    val size: Long = 0L,
-    @SerialName("browser_download_url") val browserDownloadUrl: String = ""
-)
-
-data class AppUpdateInfo(
-    val versionName: String,
-    val tagName: String,
-    val releaseName: String,
-    val publishedAt: String,
-    val releaseNotes: ChangelogRelease,
-    val apkDownloadUrl: String?,
-    val apkName: String?,
-    val apkSizeBytes: Long,
-    val htmlUrl: String
-)
-
-sealed interface UpdateCheckResult {
-    data class UpdateAvailable(val info: AppUpdateInfo) : UpdateCheckResult
-    data class UpToDate(val currentVersion: String, val latestRelease: AppUpdateInfo?) : UpdateCheckResult
-    data class Error(val message: String) : UpdateCheckResult
-}
-
-class AppUpdateManager(
+class AndroidAppUpdateManager(
     private val context: Context,
-    private val repositoryOwner: String = DEFAULT_REPO_OWNER,
-    private val repositoryName: String = DEFAULT_REPO_NAME
-) {
+    private val repositoryOwner: String = AppUpdateManager.DEFAULT_REPO_OWNER,
+    private val repositoryName: String = AppUpdateManager.DEFAULT_REPO_NAME
+) : AppUpdateManager {
     private val json = Json { ignoreUnknownKeys = true }
 
-    fun loadBundledChangelog(): List<ChangelogRelease> {
+    override fun loadBundledChangelog(): List<ChangelogRelease> {
         return runCatching {
             context.assets.open("CHANGELOG.md").bufferedReader(Charsets.UTF_8).use { reader ->
                 ChangelogParser.parseChangelog(reader.readText())
@@ -67,89 +28,87 @@ class AppUpdateManager(
         }.getOrDefault(emptyList())
     }
 
-    suspend fun checkForUpdate(
-        currentVersion: String = BuildConfig.VERSION_NAME
-    ): UpdateCheckResult = withContext(Dispatchers.IO) {
-        val apiUrl = "https://api.github.com/repos/$repositoryOwner/$repositoryName/releases/latest"
-        var connection: HttpURLConnection? = null
-        try {
-            connection = (URL(apiUrl).openConnection() as HttpURLConnection).apply {
-                requestMethod = "GET"
-                connectTimeout = 10_000
-                readTimeout = 15_000
-                setRequestProperty("Accept", "application/vnd.github+json")
-                setRequestProperty("User-Agent", "AuraPlayer/$currentVersion")
-            }
+    override suspend fun checkForUpdate(currentVersion: String): UpdateCheckResult =
+        withContext(Dispatchers.IO) {
+            val apiUrl = "https://api.github.com/repos/$repositoryOwner/$repositoryName/releases/latest"
+            var connection: HttpURLConnection? = null
+            try {
+                connection = (URL(apiUrl).openConnection() as HttpURLConnection).apply {
+                    requestMethod = "GET"
+                    connectTimeout = 10_000
+                    readTimeout = 15_000
+                    setRequestProperty("Accept", "application/vnd.github+json")
+                    setRequestProperty("User-Agent", "AuraPlayer/$currentVersion")
+                }
 
-            val code = connection.responseCode
-            if (code == HttpURLConnection.HTTP_NOT_FOUND) {
-                return@withContext UpdateCheckResult.UpToDate(
-                    currentVersion = currentVersion,
-                    latestRelease = null
+                val code = connection.responseCode
+                if (code == HttpURLConnection.HTTP_NOT_FOUND) {
+                    return@withContext UpdateCheckResult.UpToDate(
+                        currentVersion = currentVersion,
+                        latestRelease = null
+                    )
+                }
+                if (code !in 200..299) {
+                    return@withContext UpdateCheckResult.Error("GitHub returned HTTP $code")
+                }
+
+                val payload = connection.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
+                val dto = json.decodeFromString<GitHubReleaseDto>(payload)
+                if (dto.tagName.isBlank()) {
+                    return@withContext UpdateCheckResult.UpToDate(
+                        currentVersion = currentVersion,
+                        latestRelease = null
+                    )
+                }
+
+                val remoteVersion = dto.tagName.removePrefix("v").trim()
+                val apkAsset = dto.assets.firstOrNull { asset ->
+                    asset.name.endsWith(".apk", ignoreCase = true) &&
+                        asset.name.contains("arm64-v8a", ignoreCase = true)
+                } ?: dto.assets.firstOrNull { asset ->
+                    asset.name.endsWith(".apk", ignoreCase = true)
+                }
+
+                val info = AppUpdateInfo(
+                    versionName = remoteVersion,
+                    tagName = dto.tagName,
+                    releaseName = dto.name.ifBlank { "Aura Player v$remoteVersion" },
+                    publishedAt = dto.publishedAt,
+                    releaseNotes = ChangelogParser.parseReleaseNotes(
+                        version = remoteVersion,
+                        body = dto.body,
+                        publishedDate = dto.publishedAt
+                    ),
+                    assetDownloadUrl = apkAsset?.browserDownloadUrl?.takeIf { it.isNotBlank() },
+                    assetName = apkAsset?.name,
+                    assetSizeBytes = apkAsset?.size ?: 0L,
+                    htmlUrl = dto.htmlUrl
                 )
-            }
-            if (code !in 200..299) {
-                return@withContext UpdateCheckResult.Error("GitHub returned HTTP $code")
-            }
 
-            val payload = connection.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
-            val dto = json.decodeFromString<GitHubReleaseDto>(payload)
-            if (dto.tagName.isBlank()) {
-                return@withContext UpdateCheckResult.UpToDate(
-                    currentVersion = currentVersion,
-                    latestRelease = null
-                )
+                if (AppUpdateManager.compareSemanticVersions(remoteVersion, currentVersion) > 0) {
+                    UpdateCheckResult.UpdateAvailable(info)
+                } else {
+                    UpdateCheckResult.UpToDate(currentVersion = currentVersion, latestRelease = info)
+                }
+            } catch (e: Exception) {
+                UpdateCheckResult.Error(e.message ?: "Unable to reach GitHub Releases")
+            } finally {
+                connection?.disconnect()
             }
-
-            val remoteVersion = dto.tagName.removePrefix("v").trim()
-            val apkAsset = dto.assets.firstOrNull { asset ->
-                asset.name.endsWith(".apk", ignoreCase = true) &&
-                    asset.name.contains("arm64-v8a", ignoreCase = true)
-            } ?: dto.assets.firstOrNull { asset ->
-                asset.name.endsWith(".apk", ignoreCase = true)
-            }
-
-            val info = AppUpdateInfo(
-                versionName = remoteVersion,
-                tagName = dto.tagName,
-                releaseName = dto.name.ifBlank { "Aura Player v$remoteVersion" },
-                publishedAt = dto.publishedAt,
-                releaseNotes = ChangelogParser.parseReleaseNotes(
-                    version = remoteVersion,
-                    body = dto.body,
-                    publishedDate = dto.publishedAt
-                ),
-                apkDownloadUrl = apkAsset?.browserDownloadUrl?.takeIf { it.isNotBlank() },
-                apkName = apkAsset?.name,
-                apkSizeBytes = apkAsset?.size ?: 0L,
-                htmlUrl = dto.htmlUrl
-            )
-
-            if (compareSemanticVersions(remoteVersion, currentVersion) > 0) {
-                UpdateCheckResult.UpdateAvailable(info)
-            } else {
-                UpdateCheckResult.UpToDate(currentVersion = currentVersion, latestRelease = info)
-            }
-        } catch (e: Exception) {
-            UpdateCheckResult.Error(e.message ?: "Unable to reach GitHub Releases")
-        } finally {
-            connection?.disconnect()
         }
-    }
 
-    suspend fun downloadUpdateApk(
+    override suspend fun downloadUpdateAsset(
         info: AppUpdateInfo,
         onProgress: (Float) -> Unit
-    ): File = withContext(Dispatchers.IO) {
-        val downloadUrl = info.apkDownloadUrl
+    ): String = withContext(Dispatchers.IO) {
+        val downloadUrl = info.assetDownloadUrl
             ?: error("Release v${info.versionName} does not contain an APK asset.")
         val updatesDir = File(context.cacheDir, "updates").apply { mkdirs() }
-        // Clean stale APKs so cache never grows unbounded
         updatesDir.listFiles()?.forEach { old ->
             if (old.isFile) old.delete()
         }
 
-        val safeFileName = (info.apkName ?: "aura-player-v${info.versionName}-arm64-v8a.apk")
+        val safeFileName = (info.assetName ?: "aura-player-v${info.versionName}-arm64-v8a.apk")
             .replace(Regex("[^A-Za-z0-9._-]"), "_")
         val partFile = File(updatesDir, "$safeFileName.part")
         val targetFile = File(updatesDir, safeFileName)
@@ -162,7 +121,7 @@ class AppUpdateManager(
                 error("Download failed (HTTP $code)")
             }
 
-            val totalBytes = connection.contentLengthLong.takeIf { it > 0L } ?: info.apkSizeBytes
+            val totalBytes = connection.contentLengthLong.takeIf { it > 0L } ?: info.assetSizeBytes
             var downloadedBytes = 0L
             val buffer = ByteArray(16 * 1024)
 
@@ -189,7 +148,7 @@ class AppUpdateManager(
                 partFile.delete()
             }
             onProgress(1f)
-            targetFile
+            targetFile.absolutePath
         } catch (e: Exception) {
             partFile.delete()
             throw e
@@ -198,7 +157,29 @@ class AppUpdateManager(
         }
     }
 
-    fun canInstallPackages(): Boolean = context.packageManager.canRequestPackageInstalls()
+    override fun canInstallDirectly(): Boolean = context.packageManager.canRequestPackageInstalls()
+
+    override fun launchInstall(downloadedPath: String): Boolean {
+        val intent = if (canInstallDirectly()) {
+            createInstallIntent(File(downloadedPath))
+        } else {
+            createUnknownSourcesSettingsIntent()
+        }
+        return runCatching {
+            context.startActivity(intent)
+            true
+        }.getOrDefault(false)
+    }
+
+    override fun openReleasePage(url: String): Boolean {
+        if (url.isBlank()) return false
+        return runCatching {
+            val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url))
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            context.startActivity(intent)
+            true
+        }.getOrDefault(false)
+    }
 
     fun createUnknownSourcesSettingsIntent(): Intent {
         return Intent(
@@ -242,33 +223,5 @@ class AppUpdateManager(
             }
         }
         error("Too many redirects while downloading APK")
-    }
-
-    companion object {
-        const val DEFAULT_REPO_OWNER = "sanixmon"
-        const val DEFAULT_REPO_NAME = "auraplayer"
-
-        /**
-         * Compares two semantic version strings (e.g. "v1.3.0" vs "1.2.10").
-         * Returns > 0 if [remote] is newer than [local], 0 if equal, < 0 if older.
-         */
-        fun compareSemanticVersions(remote: String, local: String): Int {
-            val remoteParts = parseNumericParts(remote)
-            val localParts = parseNumericParts(local)
-            val maxLen = maxOf(remoteParts.size, localParts.size)
-            for (i in 0 until maxLen) {
-                val r = remoteParts.getOrElse(i) { 0 }
-                val l = localParts.getOrElse(i) { 0 }
-                if (r != l) return r.compareTo(l)
-            }
-            return 0
-        }
-
-        private fun parseNumericParts(version: String): List<Int> {
-            val core = version.trim().removePrefix("v").removePrefix("V").substringBefore('-')
-            return core.split('.').map { token ->
-                token.takeWhile { it.isDigit() }.toIntOrNull() ?: 0
-            }
-        }
     }
 }

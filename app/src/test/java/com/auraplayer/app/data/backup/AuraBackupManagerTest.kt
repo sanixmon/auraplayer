@@ -1,10 +1,9 @@
 package com.auraplayer.app.data.backup
 
-import android.content.Context
-import com.auraplayer.app.data.local.db.PlaylistDao
-import com.auraplayer.app.data.local.db.TrackDao
-import com.auraplayer.app.data.local.db.TrackEntity
 import com.auraplayer.app.data.local.prefs.VisualizerPreferencesDataSource
+import com.auraplayer.app.data.local.store.PlaylistStore
+import com.auraplayer.app.data.local.store.TrackRecord
+import com.auraplayer.app.data.local.store.TrackStore
 import com.auraplayer.app.data.model.AudioFormat
 import com.auraplayer.app.data.model.BackgroundVisualMode
 import com.auraplayer.app.data.model.EmberDirection
@@ -26,15 +25,15 @@ import org.junit.Test
 
 class AuraBackupManagerTest {
 
-    private val context: Context = mockk(relaxed = true)
-    private val trackDao: TrackDao = mockk(relaxed = true)
-    private val playlistDao: PlaylistDao = mockk(relaxed = true)
+    private val fileIo: BackupFileIo = mockk(relaxed = true)
+    private val trackStore: TrackStore = mockk(relaxed = true)
+    private val playlistStore: PlaylistStore = mockk(relaxed = true)
     private val visualizerPrefs: VisualizerPreferencesDataSource = mockk(relaxed = true)
 
     private val backupManager = AuraBackupManager(
-        context = context,
-        trackDao = trackDao,
-        playlistDao = playlistDao,
+        fileIo = fileIo,
+        trackStore = trackStore,
+        playlistStore = playlistStore,
         visualizerPreferences = visualizerPrefs
     )
 
@@ -43,7 +42,7 @@ class AuraBackupManagerTest {
         val existingFp = TrackFingerprint.compute("Existing Song", 200_000L, 12_000_000L)
         val missingFp = TrackFingerprint.compute("Missing Song", 150_000L, 9_000_000L)
 
-        val existingTrack = TrackEntity(
+        val existingTrack = TrackRecord(
             id = 42L,
             mediaStoreId = 42L,
             uri = "content://media/42",
@@ -61,10 +60,10 @@ class AuraBackupManagerTest {
             fingerprint = existingFp
         )
 
-        coEvery { playlistDao.insertPlaylist(any()) } returns 10L
-        coEvery { trackDao.getTrackByFingerprint(existingFp) } returns existingTrack
-        coEvery { trackDao.getTrackByFingerprint(missingFp) } returns null
-        coEvery { trackDao.insertSingleIgnore(any()) } returns 99L
+        coEvery { playlistStore.insertPlaylist(any()) } returns 10L
+        coEvery { trackStore.getTrackByFingerprint(existingFp) } returns existingTrack
+        coEvery { trackStore.getTrackByFingerprint(missingFp) } returns null
+        coEvery { trackStore.insertSingleIgnore(any()) } returns 99L
 
         val json = """
             {
@@ -117,7 +116,7 @@ class AuraBackupManagerTest {
         assertTrue(result.visualizerRestored)
 
         coVerify {
-            trackDao.insertSingleIgnore(match { !it.isAvailable && it.fingerprint == missingFp })
+            trackStore.insertSingleIgnore(match { !it.isAvailable && it.fingerprint == missingFp })
         }
         coVerify { visualizerPrefs.updateStyle(VisualizerStyle.CIRCULAR_AURA) }
         coVerify { visualizerPrefs.updateColorScheme(VisualizerColorScheme.SOLAR_FLARE) }
@@ -126,7 +125,7 @@ class AuraBackupManagerTest {
 
     @Test
     fun `exportFullBackupJson and importFromJson round-trip Fire Ember direction and custom colors`() = runTest {
-        coEvery { playlistDao.getAllPlaylistsSnapshot() } returns emptyList()
+        coEvery { playlistStore.getAllPlaylistsSnapshot() } returns emptyList()
         every { visualizerPrefs.configFlow } returns flowOf(
             VisualizerConfig(
                 style = VisualizerStyle.FIRE_EMBER,

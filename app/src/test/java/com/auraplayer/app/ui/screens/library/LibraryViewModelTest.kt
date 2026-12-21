@@ -1,6 +1,5 @@
 package com.auraplayer.app.ui.screens.library
 
-import androidx.paging.PagingData
 import app.cash.turbine.test
 import com.auraplayer.app.data.repository.LibrarySortOrder
 import com.auraplayer.app.data.repository.MusicRepository
@@ -26,8 +25,8 @@ class LibraryViewModelTest {
 
     private fun setupDefaults() {
         every {
-            musicRepository.observePagedTracks(any(), any(), any(), any())
-        } returns flowOf(PagingData.empty())
+            musicRepository.observeFilteredTracks(any(), any(), any(), any())
+        } returns flowOf(emptyList())
         every { musicRepository.observeWatchedFolders() } returns flowOf(emptyList())
         every { playlistRepository.observePlaylists() } returns flowOf(emptyList())
     }

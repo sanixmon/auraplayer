@@ -1,10 +1,10 @@
 package com.auraplayer.app.data.repository
 
-import com.auraplayer.app.data.local.db.PlaylistDao
-import com.auraplayer.app.data.local.db.PlaylistEntity
-import com.auraplayer.app.data.local.db.PlaylistEntryEntity
-import com.auraplayer.app.data.local.db.PlaylistEntryWithTrackRelation
-import com.auraplayer.app.data.local.db.TrackEntity
+import com.auraplayer.app.data.local.store.PlaylistEntryRecord
+import com.auraplayer.app.data.local.store.PlaylistEntryWithTrackRecord
+import com.auraplayer.app.data.local.store.PlaylistRecord
+import com.auraplayer.app.data.local.store.PlaylistStore
+import com.auraplayer.app.data.local.store.TrackRecord
 import com.auraplayer.app.data.model.AudioFormat
 import io.mockk.coEvery
 import io.mockk.coVerify
@@ -18,8 +18,8 @@ import org.junit.Test
 
 class PlaylistRepositoryTest {
 
-    private val playlistDao: PlaylistDao = mockk(relaxed = true)
-    private val repository = PlaylistRepository(playlistDao, clockMs = { 42_000L })
+    private val playlistStore: PlaylistStore = mockk(relaxed = true)
+    private val repository = PlaylistRepository(playlistStore, clockMs = { 42_000L })
 
     @Test(expected = IllegalArgumentException::class)
     fun `createPlaylist rejects blank names`() = runTest {
@@ -28,14 +28,14 @@ class PlaylistRepositoryTest {
 
     @Test
     fun `createPlaylist trims fields and stamps clock`() = runTest {
-        coEvery { playlistDao.insertPlaylist(any()) } returns 7L
+        coEvery { playlistStore.insertPlaylist(any()) } returns 7L
 
         val id = repository.createPlaylist(" Focus Mix ", " Deep work ")
 
         assertEquals(7L, id)
         coVerify {
-            playlistDao.insertPlaylist(
-                PlaylistEntity(
+            playlistStore.insertPlaylist(
+                PlaylistRecord(
                     name = "Focus Mix",
                     description = "Deep work",
                     createdAtMs = 42_000L,
@@ -51,20 +51,20 @@ class PlaylistRepositoryTest {
         repository.reorderEntries(playlistId = 5L, orderedEntryIds = newOrder)
 
         coVerify(exactly = 1) {
-            playlistDao.reorderEntries(5L, newOrder, 42_000L)
+            playlistStore.reorderEntries(5L, newOrder, 42_000L)
         }
     }
 
     @Test
     fun `observePlaylistWithEntries supports duplicate track entries with distinct entryIds`() = runTest {
-        val entity = PlaylistEntity(
+        val entity = PlaylistRecord(
             id = 5L,
             name = "Night Drive",
             description = "Synthwave",
             createdAtMs = 100L,
             updatedAtMs = 200L
         )
-        val track = TrackEntity(
+        val track = TrackRecord(
             id = 11L,
             mediaStoreId = null,
             uri = "content://doc/drive.mp3",
@@ -81,17 +81,17 @@ class PlaylistRepositoryTest {
             isAvailable = true
         )
 
-        val rel1 = PlaylistEntryWithTrackRelation(
-            entry = PlaylistEntryEntity(entryId = 1L, playlistId = 5L, trackId = 11L, position = 0),
+        val rel1 = PlaylistEntryWithTrackRecord(
+            entry = PlaylistEntryRecord(entryId = 1L, playlistId = 5L, trackId = 11L, position = 0),
             track = track
         )
-        val rel2 = PlaylistEntryWithTrackRelation(
-            entry = PlaylistEntryEntity(entryId = 2L, playlistId = 5L, trackId = 11L, position = 1),
+        val rel2 = PlaylistEntryWithTrackRecord(
+            entry = PlaylistEntryRecord(entryId = 2L, playlistId = 5L, trackId = 11L, position = 1),
             track = track
         )
 
-        coEvery { playlistDao.observePlaylist(5L) } returns flowOf(entity)
-        coEvery { playlistDao.observeEntriesWithTrack(5L) } returns flowOf(listOf(rel1, rel2))
+        coEvery { playlistStore.observePlaylist(5L) } returns flowOf(entity)
+        coEvery { playlistStore.observeEntriesWithTrack(5L) } returns flowOf(listOf(rel1, rel2))
 
         val result = repository.observePlaylistWithEntries(5L).first()
 

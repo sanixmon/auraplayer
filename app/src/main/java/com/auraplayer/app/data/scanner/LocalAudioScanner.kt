@@ -8,26 +8,18 @@ import android.net.Uri
 import android.provider.MediaStore
 import android.provider.OpenableColumns
 import androidx.documentfile.provider.DocumentFile
-import com.auraplayer.app.data.local.db.TrackEntity
+import com.auraplayer.app.data.local.store.TrackRecord
 import com.auraplayer.app.data.model.AudioFormat
 import com.auraplayer.app.data.model.TrackFingerprint
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
-interface LocalAudioScanner {
-    suspend fun scanDeviceMediaStore(): List<TrackEntity>
-    suspend fun scanWatchedFolder(treeUriString: String): List<TrackEntity>
-    suspend fun extractExternalTrack(uriString: String): TrackEntity?
-    suspend fun takeFolderPermissionAndName(treeUriString: String): String?
-    suspend fun isUriReadable(uriString: String): Boolean
-}
-
 class AndroidLocalAudioScanner(
     private val context: Context
 ) : LocalAudioScanner {
 
-    override suspend fun scanDeviceMediaStore(): List<TrackEntity> = withContext(Dispatchers.IO) {
-        val tracks = mutableListOf<TrackEntity>()
+    override suspend fun scanDeviceMediaStore(): List<TrackRecord> = withContext(Dispatchers.IO) {
+        val tracks = mutableListOf<TrackRecord>()
         val contentResolver = context.contentResolver
 
         val projection = arrayOf(
@@ -106,7 +98,7 @@ class AndroidLocalAudioScanner(
                     null
                 }
 
-                tracks += TrackEntity(
+                tracks += TrackRecord(
                     mediaStoreId = id,
                     uri = contentUri,
                     title = title,
@@ -145,13 +137,13 @@ class AndroidLocalAudioScanner(
             tree.name ?: uri.lastPathSegment ?: "External Folder"
         }
 
-    override suspend fun scanWatchedFolder(treeUriString: String): List<TrackEntity> =
+    override suspend fun scanWatchedFolder(treeUriString: String): List<TrackRecord> =
         withContext(Dispatchers.IO) {
             val uri = runCatching { Uri.parse(treeUriString) }.getOrNull() ?: return@withContext emptyList()
             val root = DocumentFile.fromTreeUri(context, uri) ?: return@withContext emptyList()
             if (!root.exists() || !root.isDirectory) return@withContext emptyList()
 
-            val results = mutableListOf<TrackEntity>()
+            val results = mutableListOf<TrackRecord>()
             traverseDocumentTree(root, depth = 0, out = results)
             results
         }
@@ -159,7 +151,7 @@ class AndroidLocalAudioScanner(
     private fun traverseDocumentTree(
         dir: DocumentFile,
         depth: Int,
-        out: MutableList<TrackEntity>
+        out: MutableList<TrackRecord>
     ) {
         if (depth > MAX_FOLDER_DEPTH) return
         val children = runCatching { dir.listFiles() }.getOrNull() ?: return
@@ -182,7 +174,7 @@ class AndroidLocalAudioScanner(
         }
     }
 
-    override suspend fun extractExternalTrack(uriString: String): TrackEntity? =
+    override suspend fun extractExternalTrack(uriString: String): TrackRecord? =
         withContext(Dispatchers.IO) {
             val uri = runCatching { Uri.parse(uriString) }.getOrNull() ?: return@withContext null
             extractTrackBlocking(
@@ -205,7 +197,7 @@ class AndroidLocalAudioScanner(
         fallbackName: String,
         fallbackSize: Long,
         takePermission: Boolean
-    ): TrackEntity? {
+    ): TrackRecord? {
         val resolver = context.contentResolver
         if (takePermission) {
             runCatching {
@@ -271,7 +263,7 @@ class AndroidLocalAudioScanner(
             displayName.substringBeforeLast('.').ifEmpty { "Imported Audio" }
         }
 
-        return TrackEntity(
+        return TrackRecord(
             mediaStoreId = null,
             uri = uri.toString(),
             title = finalTitle,

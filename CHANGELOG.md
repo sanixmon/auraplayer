@@ -2,6 +2,15 @@
 
 All notable changes to **Aura Player** are documented in this file.
 
+## [1.5.0] - 2026-12-21
+
+### Added
+- **Multiplatform Windows & Linux Desktop Support** powered by Kotlin Multiplatform and Compose Multiplatform (`:shared`, `:app`, `:desktopApp`).
+- Cross-platform Desktop audio engine using FFmpeg PCM decoding + Java Sound `SourceDataLine` (all 21 formats + WAV/AIFF fallback) with real-time 60 FPS PCM visualizer tapping and Skia SkSL GPU RGB Split shader.
+- Cross-platform SQLite JDBC database, FFprobe metadata scanner, embedded/folder album art extractor, native OS file/folder dialogs (`zenity`/`kdialog` on Linux, native Swing L&F on Windows), and desktop keyboard shortcuts (`F11`, `Esc`, `Ctrl+Left/Right`).
+- **Apple Liquid Glass Player UI** (iOS 26 floating capsule tab bar, macOS Tahoe floating sidebar, Regular Glass mini-player pill with concentric corner radii, and Clear Glass Now Playing control deck with calibrated dark scrim).
+- Automated GitHub Actions CI pipelines building Linux (`.deb` + portable `.tar.gz`) and Windows (`.msi` + portable `.zip`) releases alongside Android APK.
+
 ## [1.4.0] - 2026-11-25
 
 ### Added

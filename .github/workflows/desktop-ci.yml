@@ -1,0 +1,176 @@
+name: Desktop CI (Windows & Linux)
+
+on:
+  push:
+    branches: [ main, master ]
+    tags: [ 'v*' ]
+  pull_request:
+    branches: [ main, master ]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-linux:
+    name: Linux (x64 .deb & portable .tar.gz)
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v6
+        with:
+          gradle-version: '8.10.2'
+
+      - name: Install jpackage Linux packaging dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y fakeroot binutils
+
+      - name: Run Desktop Unit Tests
+        run: gradle :shared:desktopTest --stacktrace
+
+      - name: Build Linux .deb and Portable Distributable
+        run: gradle :desktopApp:packageDeb :desktopApp:createDistributable --stacktrace
+
+      - name: Stage Linux Release Artifacts
+        id: stage-linux
+        run: |
+          set -euo pipefail
+          VERSION_NAME=$(grep -E 'packageVersion\s*=\s*"[^"]+"' desktopApp/build.gradle.kts | head -n 1 | sed -E 's/.*"([^"]+)".*/\1/')
+          mkdir -p desktop-release-linux
+
+          DEB_SRC=$(find desktopApp/build/compose/binaries/main/deb -name "*.deb" | head -n 1)
+          if [ -z "${DEB_SRC}" ]; then
+            echo "Failed to locate .deb package"
+            exit 1
+          fi
+          DEB_NAME="aura-player-v${VERSION_NAME}-linux-x64.deb"
+          cp "${DEB_SRC}" "desktop-release-linux/${DEB_NAME}"
+
+          DIST_DIR=$(find desktopApp/build/compose/binaries/main/app -mindepth 1 -maxdepth 1 -type d | head -n 1)
+          TAR_NAME="aura-player-v${VERSION_NAME}-linux-x64.tar.gz"
+          tar -C "$(dirname "${DIST_DIR}")" -czf "desktop-release-linux/${TAR_NAME}" "$(basename "${DIST_DIR}")"
+
+          (
+            cd desktop-release-linux
+            sha256sum "${DEB_NAME}" > "${DEB_NAME}.sha256"
+            sha256sum "${TAR_NAME}" > "${TAR_NAME}.sha256"
+          )
+
+          echo "version_name=${VERSION_NAME}" >> "$GITHUB_OUTPUT"
+          echo "tag_name=v${VERSION_NAME}" >> "$GITHUB_OUTPUT"
+
+      - name: Upload Linux Artifacts
+        uses: actions/upload-artifact@v7
+        with:
+          name: aura-player-linux-x64
+          path: desktop-release-linux/*
+
+      - name: Attach Linux Packages to GitHub Release
+        if: (github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master' || startsWith(github.ref, 'refs/tags/v'))) || github.event_name == 'workflow_dispatch'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          TAG="${{ steps.stage-linux.outputs.tag_name }}"
+          VERSION="${{ steps.stage-linux.outputs.version_name }}"
+          if gh release view "${TAG}" >/dev/null 2>&1; then
+            gh release upload "${TAG}" desktop-release-linux/* --clobber
+          else
+            gh release create "${TAG}" desktop-release-linux/* \
+              --target "${GITHUB_SHA}" \
+              --title "Aura Player v${VERSION}" \
+              --notes "Aura Player v${VERSION} multiplatform release (Android, Linux, Windows)." \
+              || gh release upload "${TAG}" desktop-release-linux/* --clobber
+          fi
+
+  build-windows:
+    name: Windows (x64 .msi & portable .zip)
+    runs-on: windows-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v6
+        with:
+          gradle-version: '8.10.2'
+
+      - name: Run Desktop Unit Tests
+        run: gradle :shared:desktopTest --stacktrace
+
+      - name: Build Windows .msi and Portable Distributable
+        run: gradle :desktopApp:packageMsi :desktopApp:createDistributable --stacktrace
+
+      - name: Stage Windows Release Artifacts
+        id: stage-windows
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $versionLine = Select-String -Path "desktopApp/build.gradle.kts" -Pattern 'packageVersion\s*=\s*"([^"]+)"' | Select-Object -First 1
+          $versionName = $versionLine.Matches[0].Groups[1].Value
+          New-Item -ItemType Directory -Force -Path "desktop-release-windows" | Out-Null
+
+          $msiSrc = Get-ChildItem -Path "desktopApp/build/compose/binaries/main/msi" -Filter "*.msi" -Recurse | Select-Object -First 1
+          if (-not $msiSrc) { throw "Failed to locate .msi installer" }
+          $msiName = "aura-player-v$versionName-windows-x64.msi"
+          Copy-Item $msiSrc.FullName -Destination "desktop-release-windows/$msiName"
+
+          $distDir = Get-ChildItem -Path "desktopApp/build/compose/binaries/main/app" -Directory | Select-Object -First 1
+          $zipName = "aura-player-v$versionName-windows-x64.zip"
+          Compress-Archive -Path $distDir.FullName -DestinationPath "desktop-release-windows/$zipName" -Force
+
+          foreach ($f in @($msiName, $zipName)) {
+            $hash = (Get-FileHash -Path "desktop-release-windows/$f" -Algorithm SHA256).Hash.ToLower()
+            "$hash  $f" | Out-File -FilePath "desktop-release-windows/$f.sha256" -Encoding ascii
+          }
+
+          "version_name=$versionName" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+          "tag_name=v$versionName" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+
+      - name: Upload Windows Artifacts
+        uses: actions/upload-artifact@v7
+        with:
+          name: aura-player-windows-x64
+          path: desktop-release-windows/*
+
+      - name: Attach Windows Packages to GitHub Release
+        if: (github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master' || startsWith(github.ref, 'refs/tags/v'))) || github.event_name == 'workflow_dispatch'
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          $ErrorActionPreference = "Stop"
+          $tag = "${{ steps.stage-windows.outputs.tag_name }}"
+          $version = "${{ steps.stage-windows.outputs.version_name }}"
+          $files = Get-ChildItem -Path "desktop-release-windows" -File | ForEach-Object { $_.FullName }
+          gh release view $tag 2>$null
+          if ($LASTEXITCODE -eq 0) {
+            gh release upload $tag @files --clobber
+          } else {
+            gh release create $tag @files --target "$env:GITHUB_SHA" --title "Aura Player v$version" --notes "Aura Player v$version multiplatform release (Android, Linux, Windows)."
+            if ($LASTEXITCODE -ne 0) {
+              gh release upload $tag @files --clobber
+            }
+          }

@@ -1,9 +1,9 @@
 package com.auraplayer.app.data.repository
 
-import com.auraplayer.app.data.local.db.TrackDao
-import com.auraplayer.app.data.local.db.TrackEntity
-import com.auraplayer.app.data.local.db.WatchedFolderDao
-import com.auraplayer.app.data.local.db.WatchedFolderEntity
+import com.auraplayer.app.data.local.store.TrackRecord
+import com.auraplayer.app.data.local.store.TrackStore
+import com.auraplayer.app.data.local.store.WatchedFolderRecord
+import com.auraplayer.app.data.local.store.WatchedFolderStore
 import com.auraplayer.app.data.model.AudioFormat
 import com.auraplayer.app.data.model.TrackFingerprint
 import com.auraplayer.app.data.scanner.LocalAudioScanner
@@ -18,23 +18,23 @@ import org.junit.Test
 
 class MusicRepositoryTest {
 
-    private val trackDao: TrackDao = mockk(relaxed = true)
-    private val watchedFolderDao: WatchedFolderDao = mockk(relaxed = true)
+    private val trackStore: TrackStore = mockk(relaxed = true)
+    private val watchedFolderStore: WatchedFolderStore = mockk(relaxed = true)
     private val scanner: LocalAudioScanner = mockk()
     private val repository = MusicRepository(
-        trackDao = trackDao,
-        watchedFolderDao = watchedFolderDao,
+        trackStore = trackStore,
+        watchedFolderStore = watchedFolderStore,
         scanner = scanner,
         clockMs = { 90_000L }
     )
 
-    private fun sampleEntity(
+    private fun sampleRecord(
         id: Long = 1L,
         uri: String = "content://media/$id",
         title: String = "Midnight Echo",
         isExternal: Boolean = false,
         isAvailable: Boolean = true
-    ) = TrackEntity(
+    ) = TrackRecord(
         id = id,
         mediaStoreId = if (isExternal) null else id,
         uri = uri,
@@ -54,14 +54,14 @@ class MusicRepositoryTest {
 
     @Test
     fun `syncDeviceLibrary deduplicates WatchedFolder tracks against MediaStore by fingerprint`() = runTest {
-        val mediaStoreTrack = sampleEntity(id = 1L, uri = "content://media/1", title = "Midnight Echo")
-        val duplicateInFolder = sampleEntity(
+        val mediaStoreTrack = sampleRecord(id = 1L, uri = "content://media/1", title = "Midnight Echo")
+        val duplicateInFolder = sampleRecord(
             id = 0L,
             uri = "content://tree/folder/midnight_echo.flac",
             title = "Midnight Echo",
             isExternal = true
         )
-        val uniqueInFolder = sampleEntity(
+        val uniqueInFolder = sampleRecord(
             id = 0L,
             uri = "content://tree/folder/hidden_gem.ape",
             title = "Hidden Gem",
@@ -69,29 +69,32 @@ class MusicRepositoryTest {
         )
 
         coEvery { scanner.scanDeviceMediaStore() } returns listOf(mediaStoreTrack)
-        coEvery { watchedFolderDao.getAll() } returns listOf(
-            WatchedFolderEntity("content://tree/folder", "SD Music", 10L, 0L)
+        coEvery { watchedFolderStore.getAll() } returns listOf(
+            WatchedFolderRecord("content://tree/folder", "SD Music", 10L, 0L)
         )
         coEvery { scanner.scanWatchedFolder("content://tree/folder") } returns listOf(
             duplicateInFolder,
             uniqueInFolder
         )
-        coEvery { trackDao.getAllTracksSnapshot() } returns emptyList()
+        coEvery { trackStore.getAllTracksSnapshot() } returns emptyList()
 
-        val scannedSlot = slot<List<TrackEntity>>()
-        coEvery { trackDao.syncScannedTracks(capture(scannedSlot), any()) } returns Unit
+        val scannedSlot = slot<List<TrackRecord>>()
+        coEvery { trackStore.syncScannedTracks(capture(scannedSlot), any()) } returns Unit
 
         val count = repository.syncDeviceLibrary()
 
         assertEquals(2, count)
-        assertEquals(listOf("content://media/1", "content://tree/folder/hidden_gem.ape"), scannedSlot.captured.map { it.uri })
-        coVerify { watchedFolderDao.updateLastScanned("content://tree/folder", 90_000L) }
+        assertEquals(
+            listOf("content://media/1", "content://tree/folder/hidden_gem.ape"),
+            scannedSlot.captured.map { it.uri }
+        )
+        coVerify { watchedFolderStore.updateLastScanned("content://tree/folder", 90_000L) }
     }
 
     @Test
     fun `importExternalFiles relinks unavailable track matching fingerprint`() = runTest {
         val newUri = "content://doc/relinked.opus"
-        val extracted = sampleEntity(0L, newUri, "Restored Song", isExternal = true)
+        val extracted = sampleRecord(0L, newUri, "Restored Song", isExternal = true)
         val unavailableExisting = extracted.copy(
             id = 55L,
             uri = "unavailable://${extracted.fingerprint}/uuid",
@@ -99,14 +102,14 @@ class MusicRepositoryTest {
         )
 
         coEvery { scanner.extractExternalTrack(newUri) } returns extracted
-        coEvery { trackDao.getTrackByUri(newUri) } returns null
-        coEvery { trackDao.getTrackByFingerprint(extracted.fingerprint) } returns unavailableExisting
+        coEvery { trackStore.getTrackByUri(newUri) } returns null
+        coEvery { trackStore.getTrackByFingerprint(extracted.fingerprint) } returns unavailableExisting
 
         val added = repository.importExternalFiles(listOf(newUri))
 
         assertEquals(1, added)
         coVerify(exactly = 1) {
-            trackDao.updateAndRelinkTrack(
+            trackStore.updateAndRelinkTrack(
                 id = 55L,
                 mediaStoreId = null,
                 uri = newUri,
@@ -130,15 +133,15 @@ class MusicRepositoryTest {
         val treeUri = "content://com.android.externalstorage.documents/tree/primary%3AMusic"
         coEvery { scanner.takeFolderPermissionAndName(treeUri) } returns "Music"
         coEvery { scanner.scanDeviceMediaStore() } returns emptyList()
-        coEvery { watchedFolderDao.getAll() } returns emptyList()
-        coEvery { trackDao.getAllTracksSnapshot() } returns emptyList()
+        coEvery { watchedFolderStore.getAll() } returns emptyList()
+        coEvery { trackStore.getAllTracksSnapshot() } returns emptyList()
 
         val result = repository.addWatchedFolder(treeUri)
 
         assertTrue(result)
         coVerify {
-            watchedFolderDao.upsert(
-                WatchedFolderEntity(
+            watchedFolderStore.upsert(
+                WatchedFolderRecord(
                     uri = treeUri,
                     displayName = "Music",
                     addedAtMs = 90_000L,
